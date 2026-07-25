@@ -219,3 +219,22 @@ the full vector became `3145813/3552935/12616306/279674`, totaling
 direct-dispatch vector. The candidate was removed without placement/routing.
 Its synthesis reports remain under
 `run_vivado/clock_profiles/f95_special_ingress_2025_synth/reports`.
+
+## GitLab 2019.2 route and load-sent fanout probe
+
+The clean retained source was submitted to GitLab on branch
+`submission/2019p2-optimized-20260726` as commit `9254c46c`, with the previous
+hardware commit `d97e6998` as its parent. The official Vivado 2019.2 job
+completed placement and routing, but its timing gate reported
+`WNS=-1.027 ns`, `TNS=-154.728 ns`, and 874 failing setup endpoints at the
+configured 89 MHz clock. The worst path was
+`u_memory_lane/load_sent_q_reg` to `u_bus/base_ram_addr_q_reg[5]`, with
+11.290 ns data delay, 8.286 ns routing delay, and source fanout 56. DRC,
+methodology, power, and routed checkpoint generation completed; the job
+failed only when the final WNS check rejected the negative slack.
+
+A local synthesis probe annotated `load_sent_q` with `max_fanout=16` to ask
+Vivado to replicate the high-fanout control register. The fast RTL gate was
+unchanged, but 95 MHz synthesis produced `WNS=-0.869 ns` and moved the worst
+path to ALU1-to-load-order logic. The attribute was removed; no remote timing
+job was spent on this rejected probe.
