@@ -1,0 +1,221 @@
+# 2026-07-25 Optimization Addendum
+
+## Early ExtRAM Data Sideband
+
+The CryptoNight trace showed an early ExtRAM read starting at N+6, being
+adopted by the normal load at N+7, and producing the registered architectural
+response at N+9. A temporary raw-SRAM sideband was connected only to matching
+OP_MUL entries in the special queue.
+
+The fast cache/features/system gate passed, but the official CryptoNight run
+stopped at 13,603,183 cycles instead of 12,616,303 and did not produce a
+verified official dump. The sideband, extra queue wake filtering, and debug
+displays were removed completely. The registered load response remains the
+only architectural wake path.
+
+## 94.1 MHz Physical Retest
+
+A fresh current-source implementation using Performance_NetDelay_high
+completed bitstream generation but failed timing:
+
+| Clock | WNS/TNS | WHS/THS | Failing endpoints | Decision |
+| --- | --- | --- | ---: | --- |
+| 94.1 MHz | -1.338/-1821.861 ns | -0.108/-1.749 ns | 3,885 setup / 24 hold | rejected |
+
+The worst paths include D-cache tag RAM clock-to-EX1 operand, EX1-to-EX0
+forwarding, and BaseRAM outputs. The generated bitstream is not a validation
+candidate.
+
+## Capacity Experiments
+
+Store-buffer depth 4 to 8 preserved all four output hashes and changed the
+direct windows to `[2359385, 3552252, 12616303, 281800]`, reducing the total
+from 18,810,120 to 18,809,740 cycles. The 380-cycle gain is too small to
+justify an unclosed physical variant. ROB depth 16 to 24 added no further
+cycles. Both defaults were restored to `STORE_BUFFER_DEPTH=4` and
+`ROB_DEPTH=16`.
+
+The current verified rollback remains 18,810,120 cycles. Reaching 0.2 seconds
+with these windows requires at least 94.0506 MHz; the 94.1 MHz implementation
+does not close, so the optimization goal remains open.
+
+The accepted 90 MHz routed checkpoint was also retargeted to 94.09 MHz and
+run through repeated post-route AggressiveExplore passes. Pass 2 reached
+WNS/TNS `-0.425/-186.782 ns`; pass 3 reached `-0.392/-175.827 ns`. Hold stayed
+`+0.049/0 ns` and DRC stayed at zero, but 1,190 setup endpoints still failed.
+The repeated-retarget path is therefore rejected and its generated checkpoints
+are removed after this record.
+
+## Hybrid ExtRAM Wait Experiment
+
+Ordinary ExtRAM reads were temporarily completed with zero programmable wait,
+while speculative early-read paths retained their original wait and grace
+semantics. The four official windows remained hash-identical and changed to
+`[2359385, 3495213, 12616298, 273638]`, for a total of `18744534` cycles.
+This lowers the theoretical frequency threshold to `93.72267 MHz`.
+
+The fast gate and full `make test` both passed. A current-source 93.8 MHz
+implementation was then attempted from a candidate-specific opt checkpoint.
+The actual routed result was `WNS=-0.994 ns`, `TNS=-506.278 ns`,
+`WHS=+0.050 ns`, `THS=0 ns`, with zero DRC errors. Because setup timing did
+not close at the required frequency, the ordinary-read wait change was
+reverted. The verified retained result is again `18810120` cycles; this
+candidate is rejected despite its simulation-only cycle gain.
+
+## 94.09 MHz Reroute Probe
+
+The retained 90 MHz routed checkpoint was retargeted to 94.0909 MHz and
+rerouted with `NoTimingRelaxation`. The route completed with
+`WNS=-0.529 ns`, `TNS=-192.808 ns`, `WHS=+0.049 ns`, and `THS=0 ns`; the
+post-route `AggressiveExplore` pass did not close before the tool window
+expired. This was worse than the earlier `-0.392 ns` retarget pass and is
+rejected. Its generated profile was removed after this record.
+
+## Multiplier Early-Data Fanout A/B
+
+The multiplier early result was briefly split into two kept 32-bit nets, one
+for each ALU queue, to test whether local fanout would shorten the DSP-to-EX1
+follow path. The experiment preserved the RTL interface and all benchmark
+behavior, but it made synthesis materially worse. Both runs used the same
+current source, Vivado 2025.2, a 95 MHz generated clock, and `SKIP_IMPL=1`.
+
+| Variant | Setup WNS/TNS | Failing endpoints | LUTs | Decision |
+| --- | ---: | ---: | ---: | --- |
+| Shared `mul_early_data` | `-0.220/-1.359 ns` | 14 | 27,958 | retained |
+| Two kept ALU-local copies | `-0.517/-30.132 ns` | 118 | 26,822 | rejected |
+
+The shared-net run's worst path moved to the existing EX1-valid/EX0 operand
+replacement route; the multiplier path was only the third group at `-0.200 ns`.
+The local-copy run kept the multiplier DSP/carry path as the worst path at
+`-0.517 ns`. The local declarations and assignments were removed before the
+next verification run. Reports are retained under
+`run_vivado/clock_profiles/f95_mul_shared_2025_synth/reports` and
+`run_vivado/clock_profiles/f95_mul_local_2025_synth/reports`.
+
+## EX1-to-EX0 Path Experiments
+
+The retained shared-data synthesis exposed a 78-load EX1 issue tag path
+through same-cycle ALU queue wakeup, cross-bank candidate selection, and the
+EX0 operand registers. Two cycle-neutral physical/structural variants were
+screened at the same 95 MHz Vivado 2025.2 synthesis boundary:
+
+| Variant | Setup WNS/TNS | Failing endpoints | LUTs | Decision |
+| --- | ---: | ---: | ---: | --- |
+| Retained shared baseline | `-0.220/-1.359 ns` | 14 | 27,958 | retained |
+| EX1 valid/tag/result `max_fanout=20` | `-0.821/-93.321 ns` | 280 | 28,265 | rejected |
+| Queue-local preformed ALU operands | `-0.462/-118.798 ns` | 447 | 26,582 | rejected |
+
+The EX1 fanout limit recreated the congestion already observed with manual
+queue-local tag copies and moved the worst path into LSU issue ownership. The
+preformed-operand variant passed the accelerated feature/system gate and all
+four official hashes with the exact retained cycle vector, but synthesis
+merged a wider multiply/issue/LSU control cone despite reducing LUT count.
+Both source changes were removed. Their reports are retained under
+`run_vivado/clock_profiles/f95_ex1_fanout20_2025_synth/reports` and
+`run_vivado/clock_profiles/f95_alu_operands_2025_synth/reports`.
+
+## 94.1 MHz ExtraTimingOpt Implementation
+
+The retained shared baseline was implemented from current source with Vivado
+2025.2 and `Performance_ExtraTimingOpt`. The generated clock was 94.104 MHz
+and bitstream generation completed, but the image is diagnostic only:
+
+| Check | Result |
+| --- | ---: |
+| Setup WNS/TNS | `-1.479/-2380.629 ns` |
+| Setup failing endpoints | 5,065 |
+| Hold WHS/THS | `-0.108/-1.749 ns` |
+| Hold failing endpoints | 24 |
+| Unconstrained internal endpoints | 0 |
+
+The worst path is `exec1_alu_rhs_q` through the EX1 ALU result, the direct
+zero-offset load address, and the parallel store-order query into
+`exec0_load_order_ready_q`. Its 11.830 ns data path contains only 2.631 ns of
+logic and 9.199 ns of routing; the live EX1 result net has 85--120 loads across
+the store queue, issue queues, and direct-load address path. The second path is
+the related EX1-result-to-EX0 operand route. Reports are under
+`run_vivado/clock_profiles/f94p1_shared_extra_2025_impl/reports`.
+
+## EX1 Result Fanout-Only Probe
+
+As a narrower follow-up, only the shared `exec1_result` net was annotated with
+`max_fanout=20`, leaving all RTL behavior unchanged. The feature/system gate
+and all four official hashes/cycle counts still passed, but 95 MHz synthesis
+became `WNS/TNS=-2.364/-2764.789 ns` with 2,047 failing endpoints and 27,081
+logic LUTs. The attribute was removed. This confirms that forcing replication
+on the already congested result cone is counterproductive.
+
+## Store-Order SRAM Identity
+
+The physical SRAM bus consumes data addresses `[21:2]`; BaseRAM versus ExtRAM is
+selected by the target, and DMW translation preserves those low 29 bits. The
+old store-order query compared the full virtual/physical `[31:2]` word and
+could miss a same-target alias with different high bits. The retained change
+compares `{target[0], addr[21:2]}` for BaseRAM/ExtRAM and keeps unknown-address
+and UART-store blocking conservative. A directed XSIM test now checks both a
+BaseRAM high-bit alias (`0x01001004`) and a same-index different-target access
+(`0x00401004`). The focused queue test, accelerated gate, and four official
+loads all pass with the exact retained vector:
+`stream=2359385`, `matrix=3552628`, `cryptonight=12616303`, `mixed=281804`,
+total `18810120`, with unchanged output hashes.
+
+The first implementation of this idea recomputed `classify_data_target()` in
+all three query paths and exceeded the 10-minute synthesis window during timing
+optimization, so it was discarded. The lighter bank-bit/index form completed
+the same 95 MHz synthesis and then a full 94.1 MHz `Performance_ExtraTimingOpt`
+implementation:
+
+| Variant | Setup WNS/TNS | Setup failing endpoints | Hold WHS/THS | Logic LUTs | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Shared baseline, 94.1 MHz routed | `-1.479/-2380.629 ns` | 5,065 | `-0.108/-1.749 ns` | 28,865 | timing baseline |
+| SRAM identity key, 94.1 MHz routed | `-1.622/-2206.978 ns` | 4,908 | `-0.108/-1.749 ns` | 28,207 | correctness retained; timing not closed |
+
+The candidate removes the former EX1/store-order worst path from the routed top
+paths, but the worst path moves to D-cache tag-RAM write-clock to data-RAM
+address routing. The generated bitstream is diagnostic only. Reports are under
+`run_vivado/clock_profiles/f94p1_store_sram_key_2025_impl/reports` and the
+95 MHz synthesis reports under
+`run_vivado/clock_profiles/f95_store_sram_key_2025_synth/reports`.
+
+## ALU1 address-chain capture A/B
+
+The 94.1 MHz diagnostic route exposed a path from `alu1_dispatch_q` through
+the second address-chain capture and into the tracker age table. A narrow
+screen disabled only ALU1 capture while retaining ALU0 capture and all normal
+architectural issue paths. All four output hashes remained correct, but the
+CRYPTONIGHT window grew from `12,616,303` to `18,810,476` cycles. The added
+latency destroys the recurrence benefit, so the experiment was removed without
+physical synthesis.
+
+## ExtRAM write-to-write handoff A/B
+
+The bus was temporarily allowed to accept a second ExtRAM store while
+`EXT_DWRITE` was still active, keeping WE# asserted across the cycle boundary.
+The focused Vivado 2019.2 SRAM-bus test and the complete CRYPTONIGHT hash
+passed. The window changed only from `12,616,303` to `12,616,299` cycles.
+Bus counters showed that the removed write bubbles were not on the critical
+architectural path: `ext_dwrite` blocking fell from `30,834` to `3`, while the
+remaining `1,048,572` read-wait/store-arbitration blocks were unchanged. The
+extra pin-control state was therefore reverted before any timing run.
+
+## One-entry special-queue ingress A/B
+
+A one-entry elastic ingress register was inserted ahead of the multiply/control
+issue queue to break the 95 MHz synthesized RAT-tag-to-queue-entry path. The
+focused system test and all four official output hashes passed. Synthesis did
+remove the original worst path and reduced total negative slack and failing
+endpoints, but exposed a worse single D-cache path:
+
+| Variant | WNS/TNS | Failing endpoints | Logic LUTs |
+| --- | ---: | ---: | ---: |
+| Direct special-queue dispatch | `-0.435/-427.407 ns` | 1,042 | 28,488 |
+| One-entry special ingress | `-1.079/-198.164 ns` | 386 | 27,813 |
+
+The cycle cost is unacceptable for the score target. STREAM changed from
+`2,359,385` to `3,145,813` cycles, approximately one extra cycle per load;
+the full vector became `3145813/3552935/12616306/279674`, totaling
+`19,594,728` cycles. That is `206.260 ms` at 95 MHz and would require about
+`97.974 MHz` to reach 0.2 s, compared with only `94.051 MHz` for the retained
+direct-dispatch vector. The candidate was removed without placement/routing.
+Its synthesis reports remain under
+`run_vivado/clock_profiles/f95_special_ingress_2025_synth/reports`.
