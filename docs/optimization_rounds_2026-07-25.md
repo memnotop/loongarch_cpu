@@ -254,3 +254,8 @@ load-sent/base-address cone to ALU1-to-load-order logic. This candidate is
 being submitted for one official 2019.2 route because the remote routed path
 is routing-dominated and the cycle cost is zero. Reports are under
 `run_vivado/clock_profiles/f95_probe_addr_rspfast_2025_synth/reports`.
+
+The follow-up tag-RAM distribution experiment was rejected before timing:
+Vivado 2025.2 treated a parameterized `ram_style` attribute as a non-packed
+expression and failed RTL elaboration. The parameter and instantiation were
+removed; the 2019.2-compatible BRAM form remains the submitted implementation.
