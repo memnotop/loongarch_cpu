@@ -287,7 +287,12 @@ and MIXED cycles were unchanged; CRYPTONIGHT increased from `12616303` to
 `12643970`, for a total of `18837787` cycles (`198.293 ms` at 95 MHz).
 
 The 95 MHz synthesis screen improved to `WNS=-0.411 ns`, `TNS=-12.305 ns`,
-and 62 failing endpoints, with 27,943 LUTs and 20 BRAM tiles. The candidate is
-being sent to the official 2019.2 route because its cycle cost remains below
-the 0.2 s target and it removes most of the previous setup violation. Report:
-`run_vivado/clock_profiles/f95_cache_overlap_accept_2025_synth/reports`.
+and 62 failing endpoints, with 27,943 LUTs and 20 BRAM tiles. The official
+2019.2 route rejected this candidate: pipeline `11768` / job `12438` reported
+`WNS=-0.989 ns`, `TNS=-398.671 ns`, and 1,581 failing setup endpoints. Its
+worst path moved to `u_load_queue/entries_q_reg[1]` through the external-bus
+base-address logic and had 11.245 ns data delay, including 9.501 ns routing.
+The remote and local source were restored to the previously routed
+response-valid address-mux candidate (`13c5d1b1`), which remains the best
+known official result at `WNS=-0.718 ns` with unchanged total cycles
+`18,810,120`.
