@@ -487,6 +487,7 @@ module compact_ooo_cpu #(
     logic       store_order_retire_valid;
     rob_tag_t   store_order_retire_tag;
     logic       load_candidate_eligible;
+    logic       load_queue_exec0_accept;
     logic       special_candidate_eligible;
     logic       mul_candidate_eligible;
     logic       choose_load_candidate;
@@ -2223,7 +2224,12 @@ module compact_ooo_cpu #(
          ((exec0_id_q[ROB_INDEX_WIDTH-1:0] == head_q) &&
           mem_store_empty));
 
-    assign load_candidate_eligible = load_exec_candidate_valid && exec0_accept;
+    // Keep the load-queue grant cone local to its candidate tournament. The
+    // expression is intentionally equivalent to exec0_accept, but avoiding a
+    // shared high-fanout net lets synthesis choose a nearby copy.
+    assign load_queue_exec0_accept = !exec0_valid_q || exec0_finish;
+    assign load_candidate_eligible = load_exec_candidate_valid &&
+        load_queue_exec0_accept;
     assign mul_candidate_eligible = special_candidate_valid &&
         (special_candidate_uop.kind == OP_MUL) && mul_ready;
     assign special_candidate_eligible = special_candidate_valid &&

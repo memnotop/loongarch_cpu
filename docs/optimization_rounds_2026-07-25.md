@@ -296,3 +296,34 @@ The remote and local source were restored to the previously routed
 response-valid address-mux candidate (`13c5d1b1`), which remains the best
 known official result at `WNS=-0.718 ns` with unchanged total cycles
 `18,810,120`.
+
+## Cache-size and data-address probes
+
+Three short A/B probes followed the route report. Replacing the data-RAM read
+address with the previous registered lookup index cut the apparent feedback in
+RTL, but the cache unit test immediately detected stale data on store-priority
+and pending-fill cases; it was reverted before performance testing. A 32 KiB
+D-cache (`DCACHE_INDEX_BITS=13`) preserved all four hashes but increased the
+vector to `20,102,145` cycles (`211.602 ms` at 95 MHz), so it cannot meet the
+200 ms target. A 128 KiB D-cache (`DCACHE_INDEX_BITS=15`) reduced the vector
+slightly to `18,798,671` cycles (`197.881 ms` at 95 MHz), but Vivado 2025.2
+synthesis regressed to `WNS=-0.808 ns`, `TNS=-9.651 ns`, and 80 failing
+endpoints. The default 64 KiB cache was restored; neither size change was
+submitted to GitLab.
+
+The next structural probe packed the valid/tag bits and data word into one
+40-bit BRAM row. This preserved the cache unit test, all four hashes, and the
+`18,810,120`-cycle vector, but 95 MHz synthesis moved the worst path to the
+combined RAM read result and regressed to `WNS=-0.892 ns`, `TNS=-229.437 ns`,
+with 485 failing endpoints. The separate tag/data BRAM form was restored.
+
+## Load-queue accept-cone split
+
+The official route reports `exec0_accept` fanout of roughly 313 into the load
+candidate and cache-address cone. A local equivalent expression named
+`load_queue_exec0_accept` was used only for load-queue eligibility, without a
+`keep` or fanout directive. RTL parse, the compact gate, and the full four-test
+Verilator vector all preserved hashes and `18,810,120` cycles. The local
+synthesis run completed its checkpoint but exceeded the screening window
+before producing a usable timing summary, so this candidate is being sent to
+the official 2019.2 implementation for the authoritative placement result.
