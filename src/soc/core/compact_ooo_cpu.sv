@@ -2016,7 +2016,7 @@ module compact_ooo_cpu #(
     end
     assign exec1_finish = exec1_valid_q;
     assign exec0_accept = !exec0_valid_q ||
-        (exec0_finish && !exec0_fast_cache_hit);
+        exec0_finish;
     assign exec1_accept = !exec1_valid_q || exec1_finish;
     // Multiply uops launch directly into u_multiplier and never occupy EX0.
     assign exec0_done_valid = exec0_valid_q &&

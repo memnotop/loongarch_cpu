@@ -265,3 +265,29 @@ but 95 MHz synthesis regressed to `WNS=-2.378 ns` with 315 failing endpoints,
 31,996 LUTs, and 3,360 LUTRAMs. Its worst path was the tag-RAM collision
 address register back into tag-RAM read data. The module was removed and the
 BRAM tag implementation retained.
+
+## Post-route control-fanout probes
+
+After the response-valid address mux moved the official worst path to the
+D-cache tag-to-data address route (`WNS=-0.718 ns` at 89 MHz), two control-only
+probes were screened. A literal `max_fanout=32` on `exec0_accept` produced
+`WNS=-1.160 ns` and moved the worst path into system-control/decode-buffer
+logic. A `keep`-preserved local copy for load/special queue eligibility made
+Vivado timing optimization much slower and produced `WNS=-1.365 ns` with
+1,884 failing endpoints. Both probes were removed without remote submission.
+
+## Cache-hit EX0 overlap probe
+
+The current critical path still passed the live D-cache hit through
+`exec0_accept`. A more aggressive overlap lets EX0 accept the next uop on the
+same edge that completes a cache hit; the old hit already completes through
+`cache_rob_complete` and its live data, while the new uop writes the EX0
+registers. The fast gate and all four official hashes passed. STREAM, MATRIX,
+and MIXED cycles were unchanged; CRYPTONIGHT increased from `12616303` to
+`12643970`, for a total of `18837787` cycles (`198.293 ms` at 95 MHz).
+
+The 95 MHz synthesis screen improved to `WNS=-0.411 ns`, `TNS=-12.305 ns`,
+and 62 failing endpoints, with 27,943 LUTs and 20 BRAM tiles. The candidate is
+being sent to the official 2019.2 route because its cycle cost remains below
+the 0.2 s target and it removes most of the previous setup violation. Report:
+`run_vivado/clock_profiles/f95_cache_overlap_accept_2025_synth/reports`.
