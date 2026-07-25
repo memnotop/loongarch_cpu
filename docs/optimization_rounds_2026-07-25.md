@@ -334,3 +334,14 @@ The worst path remained tag-RAM output to data-RAM address, with `11.692 ns`
 data delay (`3.385 ns` logic and `8.307 ns` route), so the equivalent local
 copy worsened placement and was removed. The retained source is the routed
 `13c5d1b1` baseline (`WNS=-0.718 ns`, unchanged `18,810,120` cycles).
+
+## 2019.2 implementation-strategy constraint probe
+
+The retained RTL already carries the cycle-neutral EX0 result fanout limit;
+the local 2019.2 sign-off used `Performance_ExtraTimingOpt`,
+`ExtraPostPlacementOpt`, `NoTimingRelaxation`, and post-route
+`AggressiveExplore`, while the GitLab flow launched Vivado defaults. A
+constraint-only probe sets those run properties while the project is open,
+without changing RTL or the timing contract. It is being sent to the official
+flow to determine whether the documented 2019.2 implementation strategy is
+accepted by the repository hooks and closes the existing route margin.

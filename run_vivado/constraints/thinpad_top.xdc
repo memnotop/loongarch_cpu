@@ -181,3 +181,20 @@ set_input_delay -clock $cpu_clock -max 10.5 [get_ports {ext_ram_data[*]}]
 set_input_delay -clock $cpu_clock -min 2.5 [get_ports {ext_ram_data[*]}]
 set_output_delay -clock $cpu_clock -max 0.5 [get_ports {ext_ram_*}]
 set_output_delay -clock $cpu_clock -min 0.0 [get_ports {ext_ram_*}]
+
+# Keep the implementation search strategy explicit for the 2019.2 project.
+# These run properties are applied while the project is open, before the
+# implementation run is launched by the repository flow script.
+if {[llength [get_runs -quiet synth_1]] > 0} {
+    set_property strategy Flow_PerfOptimized_high [get_runs synth_1]
+}
+if {[llength [get_runs -quiet impl_1]] > 0} {
+    set_property strategy Performance_ExtraTimingOpt [get_runs impl_1]
+    set_property STEPS.PLACE_DESIGN.ARGS.DIRECTIVE ExtraPostPlacementOpt \
+        [get_runs impl_1]
+    set_property STEPS.ROUTE_DESIGN.ARGS.DIRECTIVE NoTimingRelaxation \
+        [get_runs impl_1]
+    set_property STEPS.PHYS_OPT_DESIGN.IS_ENABLED true [get_runs impl_1]
+    set_property STEPS.PHYS_OPT_DESIGN.ARGS.DIRECTIVE AggressiveExplore \
+        [get_runs impl_1]
+}
