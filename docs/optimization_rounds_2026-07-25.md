@@ -327,3 +327,10 @@ Verilator vector all preserved hashes and `18,810,120` cycles. The local
 synthesis run completed its checkpoint but exceeded the screening window
 before producing a usable timing summary, so this candidate is being sent to
 the official 2019.2 implementation for the authoritative placement result.
+
+The official route rejected the split: pipeline `11774` / job `12443` completed
+with `WNS=-1.205 ns`, `TNS=-578.481 ns`, and 1,626 failing setup endpoints.
+The worst path remained tag-RAM output to data-RAM address, with `11.692 ns`
+data delay (`3.385 ns` logic and `8.307 ns` route), so the equivalent local
+copy worsened placement and was removed. The retained source is the routed
+`13c5d1b1` baseline (`WNS=-0.718 ns`, unchanged `18,810,120` cycles).
