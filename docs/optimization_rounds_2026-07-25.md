@@ -259,3 +259,9 @@ The follow-up tag-RAM distribution experiment was rejected before timing:
 Vivado 2025.2 treated a parameterized `ram_style` attribute as a non-packed
 expression and failed RTL elaboration. The parameter and instantiation were
 removed; the 2019.2-compatible BRAM form remains the submitted implementation.
+
+An independent literal distributed-RAM tag module then elaborated successfully,
+but 95 MHz synthesis regressed to `WNS=-2.378 ns` with 315 failing endpoints,
+31,996 LUTs, and 3,360 LUTRAMs. Its worst path was the tag-RAM collision
+address register back into tag-RAM read data. The module was removed and the
+BRAM tag implementation retained.
