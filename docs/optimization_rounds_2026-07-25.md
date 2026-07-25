@@ -238,3 +238,19 @@ Vivado to replicate the high-fanout control register. The fast RTL gate was
 unchanged, but 95 MHz synthesis produced `WNS=-0.869 ns` and moved the worst
 path to ALU1-to-load-order logic. The attribute was removed; no remote timing
 job was spent on this rejected probe.
+
+## Response-valid address-mux probe
+
+The official route showed that `load_sent_q` entered the long address path only
+through the `load_ready_o` select used by `probe_addr`. Under the SRAM-bus
+contract, `data_rsp_valid_i` is asserted only for an accepted outstanding data
+read, so a behavior-preserving probe selected the new address with
+`!load_active_q || data_rsp_valid_i` while retaining the strict
+`load_sent_q && data_rsp_valid_i` response/state condition. The accelerated
+gate and all four official hashes/cycles passed unchanged
+(`18810120` total cycles). A 95 MHz synthesis screen reduced TNS to
+`-33.807 ns` with 84 failing endpoints; the worst path moved away from the
+load-sent/base-address cone to ALU1-to-load-order logic. This candidate is
+being submitted for one official 2019.2 route because the remote routed path
+is routing-dominated and the cycle cost is zero. Reports are under
+`run_vivado/clock_profiles/f95_probe_addr_rspfast_2025_synth/reports`.

@@ -131,7 +131,12 @@ module ooo_memory_lane #(
     assign probe_valid = probe_new_load || (load_active_q && !load_sent_q);
     assign probe_tag = load_ready_o ? load_tag_i : load_tag_q;
     assign probe_op = load_ready_o ? load_op_i : load_op_q;
-    assign probe_addr = load_ready_o ? load_addr_i : load_addr_q;
+    // A data response is only produced for an accepted outstanding read by
+    // the SRAM bus.  Use that protocol fact for the address mux so the
+    // load_sent_q state bit does not enter the long forwarding/address path.
+    assign probe_addr = (!load_active_q || data_rsp_valid_i)
+        ? load_addr_i
+        : load_addr_q;
     assign probe_target = load_ready_o ? load_target_i : load_target_q;
     assign probe_requested_be = load_be(probe_op, probe_addr[1:0]);
     assign probe_full_forward = probe_valid && sb_fwd_hit &&
