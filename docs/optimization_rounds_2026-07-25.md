@@ -335,51 +335,44 @@ data delay (`3.385 ns` logic and `8.307 ns` route), so the equivalent local
 copy worsened placement and was removed. The retained source is the routed
 `13c5d1b1` baseline (`WNS=-0.718 ns`, unchanged `18,810,120` cycles).
 
+## Delayed fast-response release probe
+
+To remove the tag-hit to next-lookup address feedback without changing the
+cache RAMs, `exec0_fast_cache_response` was replaced by a registered release
+to the D-cache lookup slot. RTL parsing and the compact gate passed, and
+STREAM/CRYPTONIGHT/MIXED retained their expected hashes. The full vector then
+failed MATRIX at dump byte `0x214`, so the probe was removed before any remote
+submission.
+
+## Fast-lookup accept isolation probe
+
+As a lower-risk feedback reduction, EX0 was made to reject every live fast
+cache lookup instead of only rejecting a live hit. All four hashes remained
+correct, but CRYPTONIGHT grew from `12,616,303` to `14,587,324` cycles; the
+total exceeded the performance budget, so the original hit-sensitive accept
+condition was restored and this probe was not submitted.
+
 ## 2019.2 implementation-strategy constraint probe
 
 The retained RTL already carries the cycle-neutral EX0 result fanout limit;
 the local 2019.2 sign-off used `Performance_ExtraTimingOpt`,
 `ExtraPostPlacementOpt`, `NoTimingRelaxation`, and post-route
 `AggressiveExplore`, while the GitLab flow launched Vivado defaults. A
-constraint-only probe sets those run properties while the project is open,
-without changing RTL or the timing contract. It is being sent to the official
-flow to determine whether the documented 2019.2 implementation strategy is
-accepted by the repository hooks and closes the existing route margin.
-
-Pipeline `11776` / job `12444` completed successfully through routed DCP and
-reported the exact baseline result `WNS=-0.718 ns`, with the same critical
-tag-RAM to data-RAM address path. The XDC run-property injection therefore did
-not affect the official implementation strategy and was removed; the remote
-flow remains on its original constraints and default implementation settings.
+constraint-only run-property injection was tested without changing RTL or the
+timing contract. Pipeline `11776` / job `12444` completed through routed DCP
+with the exact baseline result `WNS=-0.718 ns`, so the strategy properties did
+not affect the official implementation and were removed.
 
 ## Load-queue ownership feedback split
 
-The next RTL candidate removes the live `load_exec_select` dependency from
-`load_fast_owns_candidate`. It conservatively treats a same-tag fast waiting
-load as owning the current queue candidate even when another candidate wins
-the EX0 tournament, so the load queue `issue_ready` cone no longer references
-live `exec0_accept`. Local RTL parse, compact tests, cache tests, and all four
-performance images passed with the unchanged `18,810,120`-cycle vector. The
-local 2019.2 synthesis screen reached `WNS=-0.525 ns`, materially better than
-the previous local queue-accept probes; this candidate is being sent to the
-official route for placement confirmation.
-
-The official route rejected the change: pipeline `11778` / job `12445`
-completed with `WNS=-1.288 ns`, `TNS=-1117.585 ns`, and 2,594 failing setup
-endpoints. The worst path moved to ALU-queue valid state into special-queue
-payload control and reached `12.276 ns` data delay, dominated by `10.562 ns`
-of routing. The remote source was restored to the routed `13c5d1b1` baseline.
-
-## Cache metadata line-grouping probes
-
-Two local prototypes attempted to shrink the tag BRAM footprint while keeping
-the word data RAM unchanged. A line-indexed tag plus word-indexed valid RAM
-preserved the cache unit test but produced a CRYPTONIGHT dump mismatch because
-tag replacement left stale valid state in the neighboring word. A corrected
-line-indexed tag plus two-bit line-valid RAM removed that false-hit condition
-and preserved all four hashes, but the vector grew to `21,331,576` cycles
-(MATRIX `6,080,858`), exceeding the 0.2 s budget. Both prototypes were
-removed; the original per-word metadata remains the submitted baseline.
+Removing the live `load_exec_select` dependency from `load_fast_owns_candidate`
+preserved all four hashes and the `18,810,120`-cycle vector. The local 2019.2
+synthesis screen reached `WNS=-0.525 ns`, but official pipeline `11778` / job
+`12445` rejected the placement with `WNS=-1.288 ns`, `TNS=-1117.585 ns`, and
+2,594 failing setup endpoints. Its worst path moved to ALU-queue valid state
+into special-queue payload control with `12.276 ns` delay, including
+`10.562 ns` routing. The candidate was removed and the routed `13c5d1b1`
+baseline restored.
 
 ## Fast-hit overlap plus ownership split
 
@@ -391,10 +384,227 @@ regressed to `WNS=-1.034 ns` with 121 failing endpoints; the worst path became
 load-queue valid state into D-cache lookup control. The combination was
 removed without remote submission.
 
+## Split tag-line and word-valid metadata probe
+
+The cache metadata was prototyped with a line-indexed tag BRAM plus a
+word-indexed valid BRAM, while retaining the existing data BRAM and
+pending-store forwarding. RTL parsing, cache/compact tests, STREAM, and
+MATRIX output verification passed, but MATRIX grew by about 11.5k cycles and
+CRYPTONIGHT failed output verification at byte `0x0`. The metadata split was
+removed before any remote submission.
+
+The corrected line-valid variant preserved all four hashes but increased the
+vector to `21,331,576` cycles, dominated by MATRIX (`6,080,858` cycles), so its
+modeled time exceeded 0.2 s. It was removed before remote submission; the
+original per-word tag/valid representation remains the performance baseline.
 
 ## Fast-hit overlap with registered-load guard
 
-This candidate allows EX0 to accept a new uop on a cache-hit completion edge, while suppressing load-candidate selection only when the registered fast lookup response is active. The change preserves the retained source structure and was checked locally with RTL parsing, compact tests, and all four reference hashes. The measured vector is `18,837,787` cycles (`198.293 ms` at 95 MHz); official GitLab 2019.2 timing is authoritative for this candidate.
+EX0 now accepts a new uop on a cache-hit completion edge, while load-candidate
+selection is suppressed only when the registered fast lookup response is
+active. RTL parsing, compact tests, and all four reference hashes passed. The
+cycle vector is `18,837,787`, or `198.293 ms` at an ideal 95 MHz.
 
+Official pipeline `11786` / job `12450` improved routed timing from the
+reproduced baseline's `WNS=-0.718 ns`, `TNS=-253.330 ns`, and 1,201 failing
+endpoints to `WNS=-0.426 ns`, `TNS=-69.344 ns`, and 609 failing endpoints.
+The official report is constrained to an `11.236 ns` period, or about 89 MHz.
+Both routes therefore remain invalid rather than being usable at that clock.
+Adding the setup deficit to the constraint gives path-limited estimates of
+about 83.65 MHz for the reproduced baseline and 85.75 MHz for this candidate,
+corresponding to roughly 224.86 ms and 219.69 ms respectively. At the nominal
+89 MHz constraint the candidate would take 211.66 ms, but its negative WNS
+makes that image ineligible. It still needs about 94.19 MHz with positive WNS
+to meet 0.2 s. The critical path moved from the D-cache tag/data RAM cone to
+the frontend direct-B exact-target proof, a 24-level add/compare path ending
+at `slot0_direct_b_exact_q`.
 
-Official pipeline `11786` / job `12450` improved the routed result to `WNS=-0.426 ns`, `TNS=-69.344 ns`, and 609 failing setup endpoints, versus `-0.718/-253.330 ns` and 1,201 endpoints for the reproduced baseline. The modeled maximum frequency is about 91.31 MHz and the four-test time is about 206.32 ms, so the candidate is retained but does not yet meet 0.2 s. The new worst path is the 24-level frontend direct-B exact-target add/compare cone ending at `slot0_direct_b_exact_q`.
+## Official positive-WNS frequency sweep
+
+The correctness-checked registered-load-guard RTL was submitted unchanged at
+multiple generated-clock frequencies. Each branch changed only the clock-wizard
+XCI and the matching `thinpad_top.CPU_CLK_HZ` default. GitLab ran the controlled
+Vivado 2019.2 implementation independently for every point.
+
+| Clock | Pipeline / job | Setup WNS | Failing endpoints | Result |
+| ---: | --- | ---: | ---: | --- |
+| 87 MHz | `11801` / `12460` | `-0.821 ns` | 813 | rejected |
+| 86 MHz | `11796` / `12457` | `-0.998 ns` | 819 | rejected |
+| 85 MHz | `11797` / `12458` | `-0.594 ns` | 300 | rejected |
+| 84 MHz | `11803` / `12462` | `-0.258 ns` | 27 | rejected |
+| 83 MHz | `11813` / `12476` | `-0.375 ns` | 109 | rejected |
+| 82 MHz | `11814` / `12477` | `-0.274 ns` | 23 | rejected |
+| 81 MHz | `11822` / `12484` | `-0.426 ns` | 41 | rejected |
+| 80 MHz | `11821` / `12483` | `+0.037 ns` | 0 | accepted |
+
+The 80 MHz route also has `WHS=+0.048 ns`, zero hold violations, and a complete
+bitstream artifact. Its four-test vector is `18,837,787` cycles, or about
+`235.472 ms` at 80 MHz. The retained submission branch is
+`submission/2019p2-stable-80mhz-20260726`; the lower 75/78 MHz jobs were
+canceled after this success, and every failed temporary frequency branch was
+deleted. The artifact ZIP SHA-256 is
+`636acb611874990d4420cbe9dde0aae73d36100f3fb17c9fea31ad7e59feb7dd`.
+
+## BTB-carried direct-B proof
+
+To remove the 24-level frontend target add/compare, a BTB metadata bit marked
+entries updated by an executed unconditional direct B and traveled with both
+fetch packets. Any I-cache invalidation conservatively cleared all BTB proof
+bits, preserving correctness after code modification.
+
+Official pipeline `11792` / job `12456` rejected the structure. Routed timing
+regressed to `WNS=-1.538 ns`, `TNS=-1447.973 ns`, and 3,017 failing endpoints.
+The worst path moved to RAT-tag state feeding an EX1 operand (`12.844 ns`, with
+83.2% routing), and utilization rose to 28,109 LUT plus 12,048 FF. The added
+fetch/decode metadata changed global placement much more than the removed
+adder/comparator helped. All six source-file changes were removed, restoring
+the registered-load-guard source exactly.
+
+## Direct-B proof follow-up candidates
+
+Three low-state variants attempted to move or shorten the exact direct-B
+target proof while preserving its raw-target equality semantics.
+
+- Raw encoding in `compact_ooo_cpu.sv` removed decoder immediate selection from
+  the proof cone. Official pipeline `11867` / job `12545` routed at
+  `WNS=-1.025 ns`; the intermediate `+0.115 ns` placement estimate did not
+  survive routing.
+- A one-bit `direct_b_exact` field was stored in each frontend fetch packet at
+  FIFO write time. Pipeline `11869` / job `12546` reached `WNS=-1.866 ns`,
+  confirming that widening the fetch packet damages placement substantially.
+- A 16+16-bit carry-select adder computed the same target equality with parallel
+  upper sums. Pipeline `11872` / job `12548` routed at `WNS=-0.642 ns`, with
+  the critical path back on D-cache tag RAM to data RAM address. The extra
+  carry-select logic did not offset its placement cost.
+
+All three candidates were rejected; the registered-load-guard source remains
+the active optimization baseline.
+
+## Direct-B complete fallback isolation
+
+As a final timing-isolation check, the exact direct-B certificate was forced
+low so every unconditional jump used the existing special-queue control path.
+The fallback is architecturally conservative, but it removes the decoder
+PC-plus-immediate proof from the allocation cone. GitLab pipeline `11885` /
+job `12559` completed the full Vivado 2019.2 route and rejected the candidate
+at the same 11.236 ns period with `WNS=-1.001 ns`, `TNS=-463.112 ns`, and
+`WHS=+0.066 ns`. The critical path moved to a broader routed control cone,
+so simply removing the fast path made placement worse. The source was not
+retained; the registered-load guard remains the active baseline.
+
+## Store-buffer capacity follow-up
+
+The locally verified `STORE_BUFFER_DEPTH=8` variant reduced the four-test
+cycle vector by 380 cycles without changing output hashes. It was submitted
+from the accepted 80MHz branch as pipeline `11890` / job `12563` to check
+whether the small throughput gain was worth the extra storage. Vivado 2019.2
+completed routing with zero DRC errors, but the added queue resources caused
+routing congestion and the final timing check reported `WNS=-0.306 ns`.
+The accepted depth-4 implementation remains the only positive-WNS image.
+
+## Decoder-local direct-B certificate
+
+The direct-B proof was moved into `la32_decoder`, where the raw instruction
+immediate and PC are already decoded. Both decode-buffer slots now carry the
+one-bit proof, so moving slot1 into slot0 no longer recomputes a generic
+32-bit add/compare. This is a cycle-neutral, correctness-preserving change:
+the local fast gate and all four complete hashes/cycle windows are unchanged.
+
+Official pipeline `12063` / job `12731` completed the 80MHz route with final
+`WNS=-0.079 ns`, `WHS=+0.045 ns`, and zero hold violations. It improves the
+previous routed setup result substantially but remains just below the positive
+WNS gate. A post-route `AggressiveExplore` follow-up is running separately.
+
+The follow-up keeps the direct-B proof but computes the aligned target in the
+30-bit word-address domain, explicitly checking `predicted_target[1:0]==0`.
+This is algebraically equivalent for 4-byte instruction addresses and removes
+the redundant illegal-uop dependency. Local feature tests and all four official
+performance hashes pass with the unchanged vector
+`[2359385, 3552628, 12643970, 281804]` (total `18837787` cycles). GitLab
+pipelines `12095` (implementation strategy) and `12101` (word-address proof)
+are being evaluated independently.
+
+Pipeline `12095` completed with the same final `WNS=-0.079 ns` and was not
+retained. Pipeline `12101` completed with `WNS=-0.142 ns`, so the word-address
+rewrite is also rejected despite passing the local correctness gate. A final
+physical-only A/B run, pipeline `12107`, changes the legal route directive to
+`HigherDelayCost` while retaining the direct-B RTL; it also completed at
+`WNS=-0.079 ns`, so no direct-cert candidate is retained.
+
+## Official 90MHz post-route optimization probe
+
+The retained registered-load-guard RTL was retargeted to a 90MHz XML clock
+wizard and the standard Vivado 2019.2 post-route `AggressiveExplore` step was
+enabled through the project constraints. The corrected XML passed HDL lint and
+the complete implementation ran to route completion, but pipeline `11921` /
+job `12591` finished with `WNS=-1.584 ns` (the route report remained negative
+after the post-route optimization step). This is materially worse than the
+accepted 80MHz image, so the local Vivado checkpoint result is not considered
+portable to the official runner and the candidate is rejected.
+
+## 128KiB D-cache follow-up
+
+The 128KiB data-cache setting (`DCACHE_INDEX_BITS=15`) was rechecked against
+the current RTL rather than relying on an older cycle measurement. All four
+dump hashes passed, but the vector became
+`[2359385, 3505278, 12697515, 283276]`, totaling `18,845,454` cycles and
+therefore regressing the default 64KiB cache. Official pipeline `12047` also
+turned negative during routing (`WNS=-0.193 ns`, then `-0.435 ns` in later
+iterations). The job was canceled before final report generation because both
+performance and timing evidence were already worse; the branch was removed.
+
+## Single-cycle ordinary ExtRAM read follow-up
+
+Ordinary ExtRAM reads were again given zero programmable wait while early-read
+adoption retained `EXT_SRAM_READ_WAIT=1`. The ExtRAM input multicycle exception
+was removed so the official implementation checked the real single-cycle SRAM
+sampling requirement. Local Verilator runs passed all four complete hashes at
+`[2359385, 3495213, 12613528, 274676]`, totaling `18,742,802` cycles.
+
+Official pipeline `12052` / job `12722` passed HDL lint and initially estimated
+positive setup slack, but the completed Vivado 2019.2 route finished at
+`WNS=-0.527 ns` with hold slack positive. The cycle improvement is valid, but
+the correctly constrained physical implementation is not; the candidate is
+rejected and the two-cycle ExtRAM rollback remains submitted.
+
+## 2026-07-26 cache write pipeline and local fusion screen
+
+The accepted 80 MHz source was changed so each cache tag/data RAM receives a
+registered write stage. Two collision records preserve read-after-write
+behavior for both the delayed write and a newer write accepted in the same
+cycle. The four local performance hashes and cycle vector were unchanged:
+`[2359385, 3552628, 12643970, 281804]`, totaling `18837787` cycles.
+
+GitLab pipeline `12116` / job `12775` completed the Vivado 2019.2 route with
+setup WNS/TNS `+0.291/0 ns` and hold WHS/THS `+0.057/0 ns`. The worst setup
+path moved to the decode-buffer pair-target register and had 12.188 ns data
+delay (2.841 ns logic, 9.347 ns route). Utilization was 26,537 LUT, 12,058
+registers, 20 BRAM tiles, and 3 DSPs. This is the current best positive-WNS
+candidate and is retained as the parent for frequency probes.
+
+Two adjacent `SLLI #2 -> ADD` fusion experiments were screened locally. The
+cross-fetch version passed all hashes but raised CryptoNight from 12,643,970
+to 13,568,679 cycles because both the original SLLI and fused ADD became fresh
+EX1-woken candidates in the same queue. The aligned pair version had no
+measurable cycle benefit. Both were removed before the frequency branches.
+
+Official frequency probes derived from the cache-write parent are pending:
+pipeline `12133` targets 82 MHz and pipeline `12132` targets 85 MHz.
+
+The decode-buffer pair-target register was then rewritten as a 30-bit word
+address comparison plus an explicit two-bit alignment comparison. This is
+bit-for-bit equivalent to the original 32-bit equality, including malformed
+unaligned targets, while exposing the address alignment to Vivado's carry and
+compare mapping. The fast feature/system tests passed (`69`/`57` cycles), and
+all four performance hashes remained unchanged. The first documentation-only
+commit was intentionally skipped by CI; the source evaluation is pipeline
+`12144` and is running from commit `e603f6b5`.
+
+The 82 MHz probe, pipeline `12133` / job `12792`, completed successfully
+with final setup `WNS=+0.053 ns`, `TNS=0`, and hold `WHS=+0.048 ns`, `THS=0`
+across 39,035 endpoints. Its bitstream SHA-256 is
+`aea6923c2eb3f3d94bf99d92cfb93f91825260416fbf52dba9f76d9853f069e6` and
+utilization is 26,789 LUTs, 12,058 registers, 20 BRAM tiles, and 3 DSPs.
+This is the current best official timing image. The 85 MHz probe
+(`12132` / job `12791`) completed routing but failed the timing gate at
+`WNS=-0.538 ns`, so it is rejected.
