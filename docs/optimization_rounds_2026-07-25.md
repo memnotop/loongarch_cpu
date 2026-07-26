@@ -369,3 +369,14 @@ completed with `WNS=-1.288 ns`, `TNS=-1117.585 ns`, and 2,594 failing setup
 endpoints. The worst path moved to ALU-queue valid state into special-queue
 payload control and reached `12.276 ns` data delay, dominated by `10.562 ns`
 of routing. The remote source was restored to the routed `13c5d1b1` baseline.
+
+## Cache metadata line-grouping probes
+
+Two local prototypes attempted to shrink the tag BRAM footprint while keeping
+the word data RAM unchanged. A line-indexed tag plus word-indexed valid RAM
+preserved the cache unit test but produced a CRYPTONIGHT dump mismatch because
+tag replacement left stale valid state in the neighboring word. A corrected
+line-indexed tag plus two-bit line-valid RAM removed that false-hit condition
+and preserved all four hashes, but the vector grew to `21,331,576` cycles
+(MATRIX `6,080,858`), exceeding the 0.2 s budget. Both prototypes were
+removed; the original per-word metadata remains the submitted baseline.
