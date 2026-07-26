@@ -351,3 +351,15 @@ reported the exact baseline result `WNS=-0.718 ns`, with the same critical
 tag-RAM to data-RAM address path. The XDC run-property injection therefore did
 not affect the official implementation strategy and was removed; the remote
 flow remains on its original constraints and default implementation settings.
+
+## Load-queue ownership feedback split
+
+The next RTL candidate removes the live `load_exec_select` dependency from
+`load_fast_owns_candidate`. It conservatively treats a same-tag fast waiting
+load as owning the current queue candidate even when another candidate wins
+the EX0 tournament, so the load queue `issue_ready` cone no longer references
+live `exec0_accept`. Local RTL parse, compact tests, cache tests, and all four
+performance images passed with the unchanged `18,810,120`-cycle vector. The
+local 2019.2 synthesis screen reached `WNS=-0.525 ns`, materially better than
+the previous local queue-accept probes; this candidate is being sent to the
+official route for placement confirmation.

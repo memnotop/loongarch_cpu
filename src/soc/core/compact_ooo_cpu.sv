@@ -1952,8 +1952,11 @@ module compact_ooo_cpu #(
         ? load_prep_age_q
         : load_wait_age;
 
-    assign load_fast_owns_candidate = load_exec_select &&
-        load_exec_candidate_from_fast && load_candidate_valid &&
+    // Keep the preparation-slot ready path independent of the live EX0
+    // acceptance result. If the fast waiting load is also the queue's current
+    // candidate, conservatively leave it in place rather than pre-staging it.
+    assign load_fast_owns_candidate = load_exec_candidate_from_fast &&
+        load_candidate_valid &&
         (load_candidate_tag == load_wait_tag);
     // Replacement is proven only from registered execution/cache state. This
     // keeps the live D-cache-hit -> global arbitration -> next lookup feedback
