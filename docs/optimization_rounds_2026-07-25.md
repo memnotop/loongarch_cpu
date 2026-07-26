@@ -390,7 +390,4 @@ four hashes passed with `18,837,787` cycles, but local 2019.2 synthesis
 regressed to `WNS=-1.034 ns` with 121 failing endpoints; the worst path became
 load-queue valid state into D-cache lookup control. The combination was
 removed without remote submission.
-
-## Compliant submission baseline
-
-The submitted RTL is the retained correctness baseline for the 2019.2 flow. The source hash for `src/soc/core/compact_ooo_cpu.sv` is `1555634303dc12bd89476fef9252a828899b754175ea77a97895ef27137890a9`. Local and official checks preserve all four reference hashes and `18,810,120` total cycles. The official routed reference is pipeline `11764` / job `12436`; its measured WNS is `-0.718 ns` at the 95 MHz target constraint, so this commit is a reproducible, correctness-checked submission baseline for subsequent timing experiments.
+\n\n## Fast-hit overlap with registered-load guard\n\nThis candidate allows EX0 to accept a new uop on a cache-hit completion edge, while suppressing load-candidate selection only when the registered fast lookup response is active. The change preserves the retained source structure and was checked locally with RTL parsing, compact tests, and all four reference hashes. The measured vector is `18,837,787` cycles (`198.293 ms` at 95 MHz); official GitLab 2019.2 timing is authoritative for this candidate.\n

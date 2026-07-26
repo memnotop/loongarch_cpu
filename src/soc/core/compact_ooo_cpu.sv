@@ -2015,8 +2015,7 @@ module compact_ooo_cpu #(
         end
     end
     assign exec1_finish = exec1_valid_q;
-    assign exec0_accept = !exec0_valid_q ||
-        (exec0_finish && !exec0_fast_cache_hit);
+    assign exec0_accept = !exec0_valid_q || exec0_finish;
     assign exec1_accept = !exec1_valid_q || exec1_finish;
     // Multiply uops launch directly into u_multiplier and never occupy EX0.
     assign exec0_done_valid = exec0_valid_q &&
@@ -2223,7 +2222,9 @@ module compact_ooo_cpu #(
          ((exec0_id_q[ROB_INDEX_WIDTH-1:0] == head_q) &&
           mem_store_empty));
 
-    assign load_candidate_eligible = load_exec_candidate_valid && exec0_accept;
+    assign load_candidate_eligible = load_exec_candidate_valid &&
+        exec0_accept &&
+        !(exec0_fast_cache_lookup_q && dcache_lookup_valid);
     assign mul_candidate_eligible = special_candidate_valid &&
         (special_candidate_uop.kind == OP_MUL) && mul_ready;
     assign special_candidate_eligible = special_candidate_valid &&
