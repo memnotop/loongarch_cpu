@@ -614,3 +614,30 @@ The aligned pair-target comparison experiment completed as pipeline `12144`
 `WNS=-0.422 ns`, so the extra split comparison did not improve the routed
 design and the pair-match branch is rejected. The 82 MHz cache-write image
 remains the retained submission.
+
+## 2026-07-26 pair-target next-state and scheduling probes
+
+The registered pair-target match was rewritten to an explicit next-state
+signal so the equality is computed from the accepted input pair or append
+source, rather than from the full slot next-state mux. Local feature/system
+tests and all four complete performance hashes passed with the unchanged
+vector `[2359385, 3552628, 12643970, 281804]`. The source was submitted as
+`submission/candidate-nextstate-pair-83mhz-20260727`.
+
+The inherited 82 MHz clock route (pipeline `12161` / job `12816`) finished
+with `WNS=-0.387 ns`; the same source at 83 MHz (pipeline `12162` / job
+`12817`) finished with `WNS=-1.793 ns`. Both branches were deleted. The
+82 MHz cache-write image remains the only retained positive-WNS candidate.
+
+A local attempt to let exact-loop ExtRAM word loads bypass EX0 preserved the
+CryptoNight hash but increased its cycles from `12643970` to `13631735`; the
+path was removed. A PC-phase XOR in ALU-bank allocation caused a mixed-test
+timeout and was also removed. These results confirm that the current queue
+bank/age invariants are correctness-critical; no local-only scheduling probe
+is included in the submitted source.
+
+The load-address tracker was also tested with an arithmetic preview address
+and without its base-alignment gate. The hash-only A/B reached the original
+CryptoNight cycle count without improvement; a broader run later deadlocked
+on a future producer tag. The existing OR/alignment guards therefore remain
+unchanged.
