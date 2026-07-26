@@ -363,3 +363,9 @@ performance images passed with the unchanged `18,810,120`-cycle vector. The
 local 2019.2 synthesis screen reached `WNS=-0.525 ns`, materially better than
 the previous local queue-accept probes; this candidate is being sent to the
 official route for placement confirmation.
+
+The official route rejected the change: pipeline `11778` / job `12445`
+completed with `WNS=-1.288 ns`, `TNS=-1117.585 ns`, and 2,594 failing setup
+endpoints. The worst path moved to ALU-queue valid state into special-queue
+payload control and reached `12.276 ns` data delay, dominated by `10.562 ns`
+of routing. The remote source was restored to the routed `13c5d1b1` baseline.
