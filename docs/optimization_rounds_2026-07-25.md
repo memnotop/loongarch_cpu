@@ -390,4 +390,11 @@ four hashes passed with `18,837,787` cycles, but local 2019.2 synthesis
 regressed to `WNS=-1.034 ns` with 121 failing endpoints; the worst path became
 load-queue valid state into D-cache lookup control. The combination was
 removed without remote submission.
-\n\n## Fast-hit overlap with registered-load guard\n\nThis candidate allows EX0 to accept a new uop on a cache-hit completion edge, while suppressing load-candidate selection only when the registered fast lookup response is active. The change preserves the retained source structure and was checked locally with RTL parsing, compact tests, and all four reference hashes. The measured vector is `18,837,787` cycles (`198.293 ms` at 95 MHz); official GitLab 2019.2 timing is authoritative for this candidate.\n
+
+
+## Fast-hit overlap with registered-load guard
+
+This candidate allows EX0 to accept a new uop on a cache-hit completion edge, while suppressing load-candidate selection only when the registered fast lookup response is active. The change preserves the retained source structure and was checked locally with RTL parsing, compact tests, and all four reference hashes. The measured vector is `18,837,787` cycles (`198.293 ms` at 95 MHz); official GitLab 2019.2 timing is authoritative for this candidate.
+
+
+Official pipeline `11786` / job `12450` improved the routed result to `WNS=-0.426 ns`, `TNS=-69.344 ns`, and 609 failing setup endpoints, versus `-0.718/-253.330 ns` and 1,201 endpoints for the reproduced baseline. The modeled maximum frequency is about 91.31 MHz and the four-test time is about 206.32 ms, so the candidate is retained but does not yet meet 0.2 s. The new worst path is the 24-level frontend direct-B exact-target add/compare cone ending at `slot0_direct_b_exact_q`.
