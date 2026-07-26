@@ -345,3 +345,9 @@ constraint-only probe sets those run properties while the project is open,
 without changing RTL or the timing contract. It is being sent to the official
 flow to determine whether the documented 2019.2 implementation strategy is
 accepted by the repository hooks and closes the existing route margin.
+
+Pipeline `11776` / job `12444` completed successfully through routed DCP and
+reported the exact baseline result `WNS=-0.718 ns`, with the same critical
+tag-RAM to data-RAM address path. The XDC run-property injection therefore did
+not affect the official implementation strategy and was removed; the remote
+flow remains on its original constraints and default implementation settings.
