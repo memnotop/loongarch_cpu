@@ -5,6 +5,7 @@ module cache_sdp_block_ram #(
     parameter integer ADDR_BITS = 10
 ) (
     input  logic                  clk,
+    input  logic                  rstn,
     input  logic                  read_valid_i,
     input  logic [ADDR_BITS-1:0]  read_addr_i,
     output logic [WIDTH-1:0]      read_data_o,
@@ -20,25 +21,62 @@ module cache_sdp_block_ram #(
     logic                 collision_write_valid_q;
     logic [ADDR_BITS-1:0] collision_write_addr_q;
     logic [WIDTH-1:0]     collision_write_data_q;
+    logic                 collision_pending_valid_q;
+    logic [ADDR_BITS-1:0] collision_pending_addr_q;
+    logic [WIDTH-1:0]     collision_pending_data_q;
+
+    // Keep the RAM write port one registered stage behind the cache update
+    // selector.  The pipeline sustains one update per cycle, while the two
+    // collision records preserve read-after-write behavior for both the
+    // delayed write and a newer write accepted in the same cycle.
+    logic                 write_valid_q;
+    logic [ADDR_BITS-1:0] write_addr_q;
+    logic [WIDTH-1:0]     write_data_q;
 
     assign read_data_o = collision_write_valid_q &&
                          (collision_write_addr_q == collision_read_addr_q)
         ? collision_write_data_q
+        : collision_pending_valid_q &&
+          (collision_pending_addr_q == collision_read_addr_q)
+        ? collision_pending_data_q
         : ram_read_data_q;
 
     always_ff @(posedge clk) begin
-        if (write_valid_i) begin
-            memory[write_addr_i] <= write_data_i;
-        end
-        if (read_valid_i) begin
-            ram_read_data_q <= memory[read_addr_i];
-            // Capture the same-cycle write metadata beside the BRAM read.
-            // The collision comparison then occurs between local registers,
-            // outside the global cache-update address path.
-            collision_read_addr_q <= read_addr_i;
-            collision_write_valid_q <= write_valid_i;
-            collision_write_addr_q <= write_addr_i;
-            collision_write_data_q <= write_data_i;
+        if (!rstn) begin
+            write_valid_q <= 1'b0;
+            write_addr_q <= '0;
+            write_data_q <= '0;
+            collision_read_addr_q <= '0;
+            collision_write_valid_q <= 1'b0;
+            collision_write_addr_q <= '0;
+            collision_write_data_q <= '0;
+            collision_pending_valid_q <= 1'b0;
+            collision_pending_addr_q <= '0;
+            collision_pending_data_q <= '0;
+            ram_read_data_q <= '0;
+        end else begin
+            if (write_valid_q) begin
+                memory[write_addr_q] <= write_data_q;
+            end
+            write_valid_q <= write_valid_i;
+            write_addr_q <= write_addr_i;
+            write_data_q <= write_data_i;
+            if (read_valid_i) begin
+                ram_read_data_q <= memory[read_addr_i];
+                // Capture both generations of the write pipeline beside the
+                // BRAM read. The current write has priority over the older
+                // delayed write when both target the sampled word.
+                collision_read_addr_q <= read_addr_i;
+                collision_write_valid_q <= write_valid_i;
+                collision_write_addr_q <= write_addr_i;
+                collision_write_data_q <= write_data_i;
+                collision_pending_valid_q <= write_valid_q;
+                collision_pending_addr_q <= write_addr_q;
+                collision_pending_data_q <= write_data_q;
+            end else begin
+                collision_write_valid_q <= 1'b0;
+                collision_pending_valid_q <= 1'b0;
+            end
         end
     end
 endmodule
@@ -211,6 +249,7 @@ module write_through_word_cache #(
         .ADDR_BITS(INDEX_BITS)
     ) u_tag_ram (
         .clk(clk),
+        .rstn(rstn),
         .read_valid_i(lookup_slot_advance),
         // The read-enable handshake controls when the BRAM samples this
         // address. Keeping the address independent of lookup release removes
@@ -227,6 +266,7 @@ module write_through_word_cache #(
         .ADDR_BITS(INDEX_BITS)
     ) u_data_ram (
         .clk(clk),
+        .rstn(rstn),
         .read_valid_i(lookup_slot_advance),
         .read_addr_i(lookup_index),
         .read_data_o(data_read_data),
