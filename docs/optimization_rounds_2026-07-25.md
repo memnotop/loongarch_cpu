@@ -390,3 +390,7 @@ four hashes passed with `18,837,787` cycles, but local 2019.2 synthesis
 regressed to `WNS=-1.034 ns` with 121 failing endpoints; the worst path became
 load-queue valid state into D-cache lookup control. The combination was
 removed without remote submission.
+
+## Compliant submission baseline
+
+The submitted RTL is the retained correctness baseline for the 2019.2 flow. The source hash for `src/soc/core/compact_ooo_cpu.sv` is `1555634303dc12bd89476fef9252a828899b754175ea77a97895ef27137890a9`. Local and official checks preserve all four reference hashes and `18,810,120` total cycles. The official routed reference is pipeline `11764` / job `12436`; its measured WNS is `-0.718 ns` at the 95 MHz target constraint, so this commit is a reproducible, correctness-checked submission baseline for subsequent timing experiments.
