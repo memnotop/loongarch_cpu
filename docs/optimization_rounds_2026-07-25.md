@@ -608,3 +608,9 @@ utilization is 26,789 LUTs, 12,058 registers, 20 BRAM tiles, and 3 DSPs.
 This is the current best official timing image. The 85 MHz probe
 (`12132` / job `12791`) completed routing but failed the timing gate at
 `WNS=-0.538 ns`, so it is rejected.
+
+The aligned pair-target comparison experiment completed as pipeline `12144`
+/ job `12801`. It passed lint and implementation but finished at
+`WNS=-0.422 ns`, so the extra split comparison did not improve the routed
+design and the pair-match branch is rejected. The 82 MHz cache-write image
+remains the retained submission.
