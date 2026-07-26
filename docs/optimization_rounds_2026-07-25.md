@@ -380,3 +380,13 @@ line-indexed tag plus two-bit line-valid RAM removed that false-hit condition
 and preserved all four hashes, but the vector grew to `21,331,576` cycles
 (MATRIX `6,080,858`), exceeding the 0.2 s budget. Both prototypes were
 removed; the original per-word metadata remains the submitted baseline.
+
+## Fast-hit overlap plus ownership split
+
+The two individually measured feedback probes were combined: EX0 accepted a
+new uop on a cache-hit completion edge, while `load_fast_owns_candidate` used
+the conservative same-tag predicate without live `load_exec_select`. All
+four hashes passed with `18,837,787` cycles, but local 2019.2 synthesis
+regressed to `WNS=-1.034 ns` with 121 failing endpoints; the worst path became
+load-queue valid state into D-cache lookup control. The combination was
+removed without remote submission.
