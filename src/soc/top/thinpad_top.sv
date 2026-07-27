@@ -3,7 +3,7 @@
 module thinpad_top #(
     parameter SIM_MODE = 0,
     parameter USE_COMPACT_OOO = 1,
-    parameter integer CPU_CLK_HZ = 80_000_000,
+    parameter integer CPU_CLK_HZ = 82_000_000,
     parameter integer UART_BAUD = 115_200,
     parameter integer BASE_SRAM_READ_WAIT = 1,
     parameter integer EXT_SRAM_READ_WAIT = 1,
@@ -59,7 +59,7 @@ module thinpad_top #(
     wire [31:0] ext_ram_rdata;
     wire [31:0] ext_ram_wdata;
     wire        ext_ram_write_start;
-    (* IOB = "TRUE" *) reg [31:0] ext_ram_t_q;
+    (* IOB = "TRUE", KEEP = "TRUE" *) reg [31:0] ext_ram_t_q;
 
     assign base_ram_data = base_ram_we_n ? 32'hzzzz_zzzz : base_ram_wdata;
     assign base_ram_rdata = base_ram_data;
