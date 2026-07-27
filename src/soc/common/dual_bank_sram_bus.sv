@@ -46,6 +46,7 @@ module dual_bank_sram_bus #(
     output logic        ext_ram_ce_n_o,
     output logic        ext_ram_oe_n_o,
     output logic        ext_ram_we_n_o,
+    output logic        ext_ram_write_start_o,
     input  logic [31:0] ext_ram_rdata_i,
 
     input  logic        rxd_i,
@@ -77,7 +78,7 @@ module dual_bank_sram_bus #(
     logic [3:0]  base_data_be_q;
     (* IOB = "TRUE" *) logic [19:0] ext_data_addr_q;
     (* IOB = "TRUE" *) logic [19:0] base_ram_addr_q;
-    logic [31:0] ext_data_wdata_q;
+    (* IOB = "TRUE" *) logic [31:0] ext_data_wdata_q;
     logic [3:0]  ext_data_be_q;
     logic [TAG_WIDTH-1:0] ext_early_tag_q;
     logic [31:0] inst_addr_q;
@@ -154,6 +155,7 @@ module dual_bank_sram_bus #(
     assign base_data_fire = data_req_valid_i && data_req_ready_o &&
                             !data_is_uart && !data_is_ext;
     assign ext_data_fire = data_req_valid_i && data_req_ready_o && data_is_ext;
+    assign ext_ram_write_start_o = ext_data_fire && data_req_write_i;
     assign ext_early_adopt_fire = ext_data_fire && ext_early_adopt;
     assign uart_data_fire = data_req_valid_i && data_req_ready_o && data_is_uart;
     assign inst_fire = inst_req_valid_i && inst_req_ready_o;
@@ -228,7 +230,9 @@ module dual_bank_sram_bus #(
 
     always_comb begin
         ext_ram_addr_o = ext_data_addr_q;
-        ext_ram_wdata_o = 32'b0;
+        // The registered write payload drives the IOB continuously. The
+        // per-bit top-level T registers determine when it reaches the SRAM.
+        ext_ram_wdata_o = ext_data_wdata_q;
         ext_ram_be_n_o = 4'b1111;
         ext_ram_ce_n_o = 1'b1;
         ext_ram_oe_n_o = 1'b1;
@@ -244,7 +248,6 @@ module dual_bank_sram_bus #(
                 ext_ram_oe_n_o = 1'b0;
             end
             EXT_DWRITE: begin
-                ext_ram_wdata_o = ext_data_wdata_q;
                 ext_ram_be_n_o = ~ext_data_be_q;
                 ext_ram_ce_n_o = 1'b0;
                 ext_ram_we_n_o = 1'b0;

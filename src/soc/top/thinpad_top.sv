@@ -58,11 +58,32 @@ module thinpad_top #(
     wire [31:0] base_ram_wdata;
     wire [31:0] ext_ram_rdata;
     wire [31:0] ext_ram_wdata;
+    wire        ext_ram_write_start;
+    (* IOB = "TRUE" *) reg [31:0] ext_ram_t_q;
 
     assign base_ram_data = base_ram_we_n ? 32'hzzzz_zzzz : base_ram_wdata;
-    assign ext_ram_data = ext_ram_we_n ? 32'hzzzz_zzzz : ext_ram_wdata;
     assign base_ram_rdata = base_ram_data;
     assign ext_ram_rdata = ext_ram_data;
+
+    always @(posedge cpu_clk) begin
+        if (!resetn) begin
+            ext_ram_t_q <= {32{1'b1}};
+        end else begin
+            // The accepted write pulse and payload are sampled on the same
+            // edge that enters EXT_DWRITE. The next edge releases all bits,
+            // preserving the original one-cycle write protocol.
+            ext_ram_t_q <= {32{!ext_ram_write_start}};
+        end
+    end
+
+    genvar ext_data_bit;
+    generate
+        for (ext_data_bit = 0; ext_data_bit < 32; ext_data_bit = ext_data_bit + 1) begin : gen_ext_data_iob
+            assign ext_ram_data[ext_data_bit] = ext_ram_t_q[ext_data_bit]
+                ? 1'bz
+                : ext_ram_wdata[ext_data_bit];
+        end
+    endgenerate
 
     wire        inst_req_valid;
     wire        inst_req_ready;
@@ -188,6 +209,7 @@ module thinpad_top #(
         .ext_ram_ce_n_o(ext_ram_ce_n),
         .ext_ram_oe_n_o(ext_ram_oe_n),
         .ext_ram_we_n_o(ext_ram_we_n),
+        .ext_ram_write_start_o(ext_ram_write_start),
         .ext_ram_rdata_i(ext_ram_rdata),
         .rxd_i(RXD),
         .txd_o(TXD)
