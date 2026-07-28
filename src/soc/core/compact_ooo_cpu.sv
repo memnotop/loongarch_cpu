@@ -732,15 +732,24 @@ module compact_ooo_cpu #(
         end
     endfunction
 
-    function automatic source_t refresh_alu_ingress(input source_t source);
+    function automatic source_t apply_mul_preview(input source_t source);
         source_t value;
         begin
-            value = apply_wakeup(source);
+            value = source;
             if (!value.ready && mul_preview_fresh &&
                 (mul_preview_wake_tag == source.tag)) begin
                 value.ready = 1'b1;
                 value.data = mul_preview_data;
             end
+            apply_mul_preview = value;
+        end
+    endfunction
+
+    function automatic source_t refresh_alu_ingress(input source_t source);
+        source_t value;
+        begin
+            value = apply_wakeup(source);
+            value = apply_mul_preview(value);
             refresh_alu_ingress = value;
         end
     endfunction
@@ -1606,10 +1615,12 @@ module compact_ooo_cpu #(
             end
         end
 
-        alloc0_direct_src1 = refresh_alu_ingress(alloc0_src1);
-        alloc0_direct_src2 = refresh_alu_ingress(alloc0_src2);
-        alloc1_direct_src1 = refresh_alu_ingress(alloc1_src1);
-        alloc1_direct_src2 = refresh_alu_ingress(alloc1_src2);
+        // resolve_source has already consumed the normal wakeup buses.  Only
+        // the one-cycle multiply preview remains for direct allocation issue.
+        alloc0_direct_src1 = apply_mul_preview(alloc0_src1);
+        alloc0_direct_src2 = apply_mul_preview(alloc0_src2);
+        alloc1_direct_src1 = apply_mul_preview(alloc1_src1);
+        alloc1_direct_src2 = apply_mul_preview(alloc1_src2);
     end
 
     always_comb begin
