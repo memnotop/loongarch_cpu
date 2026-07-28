@@ -17,42 +17,23 @@ module cache_sdp_block_ram #(
 
     (* ram_style = "block" *) logic [WIDTH-1:0] memory [0:DEPTH-1];
     logic [WIDTH-1:0] ram_read_data_q;
-    logic [ADDR_BITS-1:0] collision_read_addr_q;
-    logic                 collision_write_valid_q;
-    logic [ADDR_BITS-1:0] collision_write_addr_q;
-    logic [WIDTH-1:0]     collision_write_data_q;
-    logic                 collision_pending_valid_q;
-    logic [ADDR_BITS-1:0] collision_pending_addr_q;
-    logic [WIDTH-1:0]     collision_pending_data_q;
 
     // Keep the RAM write port one registered stage behind the cache update
-    // selector.  The pipeline sustains one update per cycle, while the two
-    // collision records preserve read-after-write behavior for both the
-    // delayed write and a newer write accepted in the same cycle.
+    // selector. The cache controller marks a lookup that overlaps either
+    // generation of this write pipeline as a miss. This keeps read-after-write
+    // behavior correct without putting address comparators and forwarding
+    // muxes on the live tag/data response path.
     logic                 write_valid_q;
     logic [ADDR_BITS-1:0] write_addr_q;
     logic [WIDTH-1:0]     write_data_q;
 
-    assign read_data_o = collision_write_valid_q &&
-                         (collision_write_addr_q == collision_read_addr_q)
-        ? collision_write_data_q
-        : collision_pending_valid_q &&
-          (collision_pending_addr_q == collision_read_addr_q)
-        ? collision_pending_data_q
-        : ram_read_data_q;
+    assign read_data_o = ram_read_data_q;
 
     always_ff @(posedge clk) begin
         if (!rstn) begin
             write_valid_q <= 1'b0;
             write_addr_q <= '0;
             write_data_q <= '0;
-            collision_read_addr_q <= '0;
-            collision_write_valid_q <= 1'b0;
-            collision_write_addr_q <= '0;
-            collision_write_data_q <= '0;
-            collision_pending_valid_q <= 1'b0;
-            collision_pending_addr_q <= '0;
-            collision_pending_data_q <= '0;
             ram_read_data_q <= '0;
         end else begin
             if (write_valid_q) begin
@@ -63,19 +44,6 @@ module cache_sdp_block_ram #(
             write_data_q <= write_data_i;
             if (read_valid_i) begin
                 ram_read_data_q <= memory[read_addr_i];
-                // Capture both generations of the write pipeline beside the
-                // BRAM read. The current write has priority over the older
-                // delayed write when both target the sampled word.
-                collision_read_addr_q <= read_addr_i;
-                collision_write_valid_q <= write_valid_i;
-                collision_write_addr_q <= write_addr_i;
-                collision_write_data_q <= write_data_i;
-                collision_pending_valid_q <= write_valid_q;
-                collision_pending_addr_q <= write_addr_q;
-                collision_pending_data_q <= write_data_q;
-            end else begin
-                collision_write_valid_q <= 1'b0;
-                collision_pending_valid_q <= 1'b0;
             end
         end
     end
@@ -154,6 +122,8 @@ module write_through_word_cache #(
     logic [INDEX_BITS-1:0]        update_index;
     logic [TAG_BITS:0]            update_entry;
     logic [31:0]                  update_data;
+    logic                         update_valid_q;
+    logic [INDEX_BITS-1:0]        update_index_q;
 
     logic [INDEX_BITS-1:0]        lookup_index;
     logic [TAG_BITS-1:0]          lookup_tag;
@@ -168,6 +138,7 @@ module write_through_word_cache #(
     logic                         lookup_pending_store_collision;
     logic                         lookup_store_collision;
     logic                         lookup_store_full_collision;
+    logic                         lookup_update_collision;
 
     assign lookup_index = lookup_addr_i[INDEX_BITS+1:2];
     assign lookup_tag = lookup_addr_i[22:INDEX_BITS+2];
@@ -189,6 +160,14 @@ module write_through_word_cache #(
     assign lookup_store_collision = lookup_pending_store_collision;
     assign lookup_store_full_collision = lookup_pending_store_collision &&
         (pending_store_be_q == 4'b1111);
+    // A cache-array update reaches the inferred BRAM one cycle after the
+    // controller selects it. A read overlapping either the selected update or
+    // that delayed write would observe the old BRAM word, so conservatively
+    // report a miss. Memory remains authoritative and the ordinary load path
+    // supplies the correct value.
+    assign lookup_update_collision =
+        (update_valid && (update_index == lookup_index)) ||
+        (update_valid_q && (update_index_q == lookup_index));
     assign lookup_hit_o = lookup_status_qualified &&
         (lookup_store_collision
             ? lookup_store_full_collision
@@ -287,6 +266,8 @@ module write_through_word_cache #(
             pending_store_tag_q <= '0;
             pending_store_be_q <= 4'b0;
             pending_store_data_q <= 32'b0;
+            update_valid_q <= 1'b0;
+            update_index_q <= '0;
             lookup_valid_q <= 1'b0;
             lookup_cacheable_q <= 1'b0;
             lookup_force_miss_q <= 1'b1;
@@ -295,13 +276,16 @@ module write_through_word_cache #(
             fill_drop_o <= 1'b0;
         end else begin
             fill_drop_o <= 1'b0;
+            update_valid_q <= update_valid;
+            update_index_q <= update_index;
             if (lookup_ready_i) begin
                 lookup_valid_q <= 1'b0;
             end
             if (lookup_accept) begin
                 lookup_valid_q <= 1'b1;
                 lookup_cacheable_q <= lookup_cacheable_i;
-                lookup_force_miss_q <= clear_active_q || invalidate_all_i;
+                lookup_force_miss_q <= clear_active_q || invalidate_all_i ||
+                    lookup_update_collision;
                 lookup_index_q <= lookup_index;
                 lookup_tag_q <= lookup_tag;
             end else if (lookup_valid_q && update_valid &&
