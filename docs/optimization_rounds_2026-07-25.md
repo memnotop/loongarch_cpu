@@ -1118,8 +1118,10 @@ The bitstream SHA-256 is
 
 The unchanged vector `[2359385, 3552628, 12643970, 281804]` models as
 `221.621 ms` at 85 MHz, so frequency alone still misses the 0.22 s target by
-`1.621 ms`. A targeted 85.7 MHz local implementation was screened with
+`1.621 ms`. A targeted 85.7 MHz local implementation was then completed with
 `ExtraTimingOpt`, `ExtraPostPlacementOpt`, `NoTimingRelaxation`, and aggressive
-post-route physical optimization. Its setup result remained negative during
-the routed/post-route screen; the temporary implementation was stopped before
-bitstream generation and did not affect the 85 MHz candidate.
+post-route physical optimization. The final setup result was
+`WNS=-0.136 ns`, `TNS=-2.897 ns`, with hold `WHS=+0.048 ns`, `THS=0`; a
+diagnostic bitstream was generated, but the negative setup slack rejects this
+frequency as a submission candidate. The 82 MHz board-validated source remains
+the delivery baseline.
