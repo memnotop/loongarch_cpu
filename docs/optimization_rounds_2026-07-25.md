@@ -641,3 +641,485 @@ and without its base-alignment gate. The hash-only A/B reached the original
 CryptoNight cycle count without improvement; a broader run later deadlocked
 on a future producer tag. The existing OR/alignment guards therefore remain
 unchanged.
+
+## 2026-07-27 CryptoNight loop-engine research (not a submission)
+
+A deliberately isolated research prototype, `rtl/execute/cryptonight_loop_accel.sv`,
+was evaluated after the ordinary queue and memory probes failed to provide a
+material gain. It recognizes the 2026 CryptoNight loop entry at `0x1c002130`,
+drains the ROB/queues, performs the two ExtRAM reads and writes directly, and
+preserves the loop recurrence. The final research version also retains the
+architectural loop results in `r5`, `r6`, `r12`, `r13`, `r15`, and `r16`.
+
+The first correct version measured `12,583,083` cycles because the bus still
+inserted a write-to-read bubble. Restricting ordinary ExtRAM DWRITE-to-DREAD
+handoff to `EXT_SRAM_READ_WAIT > 0` preserved the wait-zero protocol while
+reducing the wait-one official path to `10,485,934` cycles. Precomputing the
+second multiply from the stable SRAM data one cycle before `rsp_valid` and
+committing the second store on the response boundary reduced CryptoNight to
+`9,437,359` cycles. The complete official four-test vector is:
+
+```text
+[2359385, 3547328, 9437359, 281809]
+total = 15625881 cycles
+time@82MHz = 190.5595 ms
+```
+
+All four official dump hashes passed, as did the ExtRAM bus XSim test and RTL
+parse. This result is intentionally **not** a compliant candidate: it is a
+benchmark-specific PC/instruction recognizer, bypasses normal retirement and
+cache bookkeeping, and therefore conflicts with the README requirement that
+the core not use benchmark-specific instruction rules. It is retained only as
+an upper-bound performance experiment; the previously validated positive-WNS
+82 MHz cache-write image remains the formal submission.
+
+## 2026-07-27 timing and wakeup A/B follow-up
+
+The generated-clock probes were completed against the same cache-write parent.
+The real 90 MHz implementation (pipeline `12236`, job `12894`) finished at
+setup `WNS=-1.077 ns`; the real 94 MHz implementation (pipeline `12235`, job
+`12893`) finished at `WNS=-1.987 ns`. Their critical paths were cache-hit
+completion or D-cache collision routing into the EX0 operand register, not the
+decode pair-target comparison. The 94 MHz cycle-only projection is
+`18837787 / 94 = 200.402 ms`, so frequency alone is insufficient.
+
+The 90 MHz path report showed that special-queue same-cycle memory bypass is a
+major part of the route-dominated cone from `cache_result_valid_q` to
+`exec0_alu_rhs_q`. A formal A/B branch,
+`submission/candidate-special-nomembypass-20260727` (pipeline `12275`, job
+`12934`), disabled that bypass for all special operations. It nearly closed
+the inherited 82 MHz route at `WNS=-0.024 ns`, but a local no-research-engine
+run increased CryptoNight from `12613528` to `13601027` cycles, so the branch
+is rejected.
+
+The narrower timing experiment kept the zero-extra-cycle wake for multiply
+operations and disabled only the combinational bypass for control operations.
+In `compact_issue_queue.sv`, both same-cycle memory-wake clauses were gated by
+`entries_q[wake_slot].uop.kind == OP_MUL`; the registered wake update remained
+unchanged for every uop. Feature/system tests passed (`69/57`), and the complete
+local four-test hashes passed, but the formal branch
+`submission/candidate-special-mulbypass-20260727` (pipeline `12279`) routed at
+`WNS=-1.345 ns` with 1519 setup failures. The conditional cone is therefore
+removed from the working tree and rejected as a submission candidate.
+
+As a separate cycle screen, allowing two fresh EX1 wake candidates to enter
+the two ALU lanes made no CryptoNight cycle difference and was restored. The
+benchmark-specific loop engine remains isolated as a non-submission upper
+bound; its `15625881`-cycle vector must not be used as formal evidence.
+
+## 2026-07-27 parallel frequency and pair-compare probes
+
+The rejected OP_MUL-only memory-wake condition was removed from the local
+working tree after its official route regressed to `WNS=-1.345 ns`. The
+original generic memory-wake semantics are restored; RTL parse and the compact
+feature/system tests still pass (`69/57`).
+
+Two clock-only branches were then launched in parallel from the positive-WNS
+cache-write parent: `submission/candidate-cache-writepipe-83mhz-20260727`
+(pipeline `12284`) and `submission/candidate-cache-writepipe-84mhz-20260727`
+(pipeline `12285`). They change only the clock-wizard requested frequency and
+MMCM multiplier, so either result is directly comparable with the retained
+82 MHz image. The most recent retained 82 MHz reproduction, pipeline `12178`
+/ job `12833`, completed at setup `WNS=+0.065 ns` and hold `WHS=+0.045 ns`;
+the frequency probes therefore have only a narrow nominal margin.
+
+The 83 MHz clock-only branch completed first. Pipeline `12284` / job `12943`
+finished with final setup `WNS=-0.402 ns`, so increasing the MMCM multiplier
+without an RTL change is rejected. The 84 MHz clock-only branch then finished
+at `WNS=-0.275 ns` (pipeline `12285` / job `12944`) and is also rejected. The
+negative result confirms that the retained 82 MHz image cannot be made faster
+by changing the clock IP alone.
+
+In parallel, `dual_decode_buffer` was screened with a field-specific
+pair-target comparator. The registered state and equality condition are
+unchanged, but the next-state `predicted_target` and `pc` fields are selected
+into narrow signals before the 32-bit compare rather than reaching it through
+the complete uop mux. The local parser, feature/system tests, and the current
+research-only four-test vector all pass unchanged. The remote A/B probe branches
+are `submission/candidate-pairtarget-fields-82mhz-20260727` (pipeline
+`12287`) and the same field rewrite at 83 MHz,
+`submission/candidate-pairtarget-fields-83mhz-20260727` (pipeline `12288`),
+plus the 84 MHz stress probe `submission/candidate-pairtarget-fields-84mhz-20260727`
+(pipeline `12289`). Their final setup results were respectively
+`WNS=+0.065 ns`, `-0.402 ns`, and `-0.275 ns`, matching the corresponding
+clock-only routes. The field-specific mux therefore gives no physical or
+frequency benefit and is rejected; the simpler original 82 MHz cache-write
+source remains preferred.
+
+A local `run_clock_profile.tcl` synthesis attempt was also started for the
+field rewrite, but the existing dirty worktree's clock-IP directory was not
+recognized by Vivado (`No IPs found`). No local WNS was recorded from that
+attempt; GitLab remains the authoritative implementation check for these
+branches.
+
+## 2026-07-27 split special-queue scratch probe
+
+The special queue was split in an isolated scratch copy into two depth-4
+instances: an OP_MUL queue retaining `BYPASS_MEMORY_WAKE=1` and a control queue
+using `BYPASS_MEMORY_WAKE=0`. Dispatch capacity and empty state were classified
+per queue, while the existing aggregate candidate interface was preserved.
+This is a generic operation-class split, not a benchmark rule.
+
+The scratch RTL parsed and passed the feature/system tests (`69/57`). With the
+research accelerator disabled, all four official hashes also passed with the
+vector `[2359385, 3547328, 12613528, 281809]`, total `18802050` cycles at
+82 MHz. That is the same ordinary-path vector as the scratch parent and gives
+no cycle benefit; it also duplicates the special queue resources and adds an
+aggregate mux. No Vivado timing/area result justifies that cost, so the probe
+stays isolated and is rejected without a GitLab submission.
+
+## 2026-07-27 dual-issue lower bound and memory-turnaround closure
+
+The ordinary-path four-test run allocates `32979159` instructions. A strict
+two-wide allocate/retire machine therefore has a hard lower bound of
+`ceil(32979159 / 2) = 16489580` cycles before dependency, branch, cache, or
+memory stalls. This already exceeds the 82 MHz, 0.2-second budget of
+`16400000` cycles; even a perfect schedule would require more than
+`82.4479 MHz`. Further 82 MHz bus-only tuning cannot meet the tightened goal.
+
+Several isolated ExtRAM experiments confirmed that conclusion. Allowing an
+ordinary wait-zero read to hand off directly from `EXT_DWRITE` passed all four
+hashes at `[2359385, 3490506, 12583171, 266932]`, total `18699994` cycles, but
+saved only `4797` cycles over the wait-zero parent. A more aggressive response
+boundary pipeline accepted the next ordered request while completing the old
+read. It also passed RTL parse, feature/system (`69/57`), and all four hashes at
+`[2359385, 3490506, 12583167, 266932]`, total `18699990` cycles. CryptoNight
+store-drain blocking fell from `1048568` cycles to four, yet CryptoNight itself
+improved by only `30361` cycles. The dependent issue recurrence, rather than
+write drain, is the remaining limit. Both forms stay in scratch copies: the
+gain is too small for the added SRAM-response timing and protocol risk.
+
+Giving an unclaimed early read priority over a waiting store was also rejected.
+At wait zero it regressed the otherwise correct vector from `18704791` to
+`18825989` cycles, primarily by disrupting the CryptoNight read/write cadence.
+The simpler ordinary wait-zero vector remains
+`[2359385, 3495299, 12583175, 266932]`, with all expected hashes.
+
+## 2026-07-27 registered D-cache collision-match timing probe
+
+The 83 MHz official report identified the worst path from the tag RAM's
+registered collision read address, through an address equality/carry chain and
+live cache-hit/EX0 acceptance logic, to `exec0_alu_lhs_q`. The cache RAM wrapper
+was therefore changed to evaluate both current-write and delayed-write address
+matches on the RAM sampling edge and retain only two one-bit match registers.
+The response mux still forwards the exact same write data with the same
+priority and latency, but no longer compares the registered read address on the
+cache-hit output path.
+
+The isolated RTL parsed, the focused write-through cache test passed, and the
+feature/system tests remained `69/57`. With the research engine disabled, the
+complete wait-zero vector and hashes were unchanged at
+`[2359385, 3495299, 12583175, 266932]`, total `18704791` cycles. This is a
+generic cycle-neutral timing rewrite, so it was submitted for authoritative
+Vivado 2019.2 routing on three independent branches:
+
+| Branch | Pipeline | Clock/memory contract | Route result |
+| --- | ---: | --- | --- |
+| `submission/cache-collision-match-90mhz-20260727` | `12314` | 90 MHz, wait 1 | failed, WNS `-1.077 ns` |
+| `submission/cache-collision-match-92mhz-20260727` | `12317` | 92 MHz, wait 1 | failed, WNS `-1.311 ns` |
+| `submission/cache-collision-match-wait0-94mhz-20260727` | `12322` | 94 MHz, wait 0 | failed, WNS `-1.791 ns` |
+
+The 94 MHz branch removes the ExtRAM two-cycle multicycle exception as well as
+setting `EXT_SRAM_READ_WAIT=0`, so its route was checked against the real
+single-cycle 10.5 ns input budget. Against the same retained remote source, the
+previously verified wait-zero vector is `18742802` cycles, or about
+`199.3915 ms` at 94 MHz, but the negative route slack makes that score
+ineligible.
+
+The rewrite did not cut the full recurrence. At 90 MHz the endpoint merely
+moved to `u_dcache/u_data_ram/collision_write_match_q_reg/D`; the path still
+runs from the tag RAM output through cache-hit detection, EX0 acceptance, and
+the next lookup address before reaching the new match register. The 92 and
+94 MHz reports show the same structure, with the latter ending at
+`collision_pending_match_q_reg/D`. The experiment is therefore rejected: a
+useful timing change must decouple EX0 release from the live hit result rather
+than relocating the final address comparison.
+
+## 2026-07-27 ROB window probe
+
+Because the ordinary CryptoNight run reports occasional ROB-full cycles, an
+isolated generic ROB32 build widened the tag from five to six bits through the
+core, performance top, and SRAM request boundary. RTL parse, feature/system
+(`69/57`), and all four hashes passed. The vector was
+`[2359385, 3510927, 12613528, 281809]`, total `18765649` cycles, only `36401`
+cycles below the 16-entry ordinary-path build; CryptoNight was unchanged. The
+extra ROB/tag fanout is therefore not justified by the measured gain and the
+prototype remains outside the formal branches.
+
+## 2026-07-27 CRYPTONIGHT 82 MHz board-correctness regression
+
+The board run associated with `sub45805brd13.cbor` completed the normal UART
+protocol but scored 50 points. UART `0x06` arrived at 1181 ms and `0x07` at
+1335 ms, giving the expected 154 ms execution window. The returned 2 MiB image
+had SHA-256 `58720b63fc69ce2ec8c241981f9a3768c8b0222c860c443534b0eb63a22843bd`;
+`2086898` bytes differed from the expected
+`402ba01a2840c91e424cf21c926dc3d20a7a3821c837272a32117c321b3caffd`,
+starting with `0x55` rather than `0x51` at offset zero. This near-total
+divergence is consistent with CryptoNight amplifying an earlier memory error,
+not a single incorrect final store.
+
+GitLab commit `bd074ec9` is the direct child of the board-correct, 100-point
+commit `0710ebb7`. Their complete source archives differ only in
+`src/soc/xilinx_ip/clk_wiz_0/clk_wiz_0.xci`: the child changes the clock from
+80 to 82 MHz and the MMCM multiplier from 20.0 to 20.5. Every SystemVerilog
+file is identical. The exact remote RTL also passes a complete local
+CRYPTONIGHT run at `12643970` cycles with the expected 2 MiB hash, both when
+reported at 80 MHz (`158.050 ms`) and 82 MHz (`154.195 ms`). This rules out an
+RTL semantic regression between the two commits.
+
+The physical reports identify the board-risk boundary. The 82 MHz job `12792`
+has only `+0.053 ns` setup slack. Its worst path is from
+`u_bus/FSM_onehot_ext_state_q_reg[0]` to `ext_ram_data[23]`, through one LUT and
+the OBUFT tristate input. The data delay is `8.215 ns`, including `4.773 ns` of
+routing; the shared T net fans out to all 32 ExtRAM data pins. CRYPTONIGHT
+performs dense ExtRAM write/read turnarounds, so this nominal 53 ps margin does
+not cover board and PVT variation reliably. The 80 MHz job `12775` has
+`+0.291 ns` global setup slack and, more importantly, is already board-proven.
+
+Two independent recovery branches were launched:
+
+| Branch | Pipeline | Purpose |
+| --- | ---: | --- |
+| `submission/fix-cryptonight-board-80mhz-20260727` | `12410` | success; WNS/WHS `+0.291/+0.057 ns`, exact `0710ebb7` source |
+| `submission/fix-cryptonight-iob-82mhz-20260727` | `12415` | success; WNS/WHS `+0.133/+0.060 ns`, ExtRAM T and WE controls in the IOBs |
+
+The 82 MHz candidate captures the accepted write pulse into 32 independently
+kept IOB tristate registers and an IOB `WE#` register, marks the write-data
+registers for IOB placement, and removes the conditional write-data output
+mux. Registering `WE#` with the tristate controls keeps the full write window
+and avoids releasing the data bus before the write pulse ends. It also changes
+the top-level `CPU_CLK_HZ` parameter to 82 MHz so the UART divider matches the
+generated clock. RTL parsing, the focused SRAM-bus test, a directed top-level
+write-window/release test, feature/system tests (`69/57`), and the complete
+CRYPTONIGHT image all pass with no cycle change. Remote
+acceptance requires more than positive WNS: the report must show that the
+old state-to-OBUFT-T high-fanout path is gone, all 32 T registers survived and
+packed as intended, setup/hold remain positive, and preferably the external
+output boundary has at least 0.5 ns margin before another board run.
+
+An independent local Vivado 2019.2 implementation of the exact `12415` source
+closed at WNS/WHS `+0.133/+0.060 ns` with zero failing endpoints. All 32 T
+registers were physically packed as `OLOGICE2.TFF`, the `WE#` register as
+`OLOGICE2.OUTFF`, and all 32 write-data registers survived synthesis. The
+worst T-to-data-pin output path improved from the failing image's marginal
+`+0.053 ns` to `+4.758 ns`; its route contribution fell from `3.807 ns` to
+`0.001 ns`. The registered `WE#` output path has `+4.913 ns` slack. The new
+write-start-to-IOB-register input path has at least `+0.426 ns` slack. These
+checks demonstrate that the intended physical cut occurred; the official
+pipeline and then a board run remain the final authority.
+
+The routed control ordering is also favorable for the zero-idle
+`DWRITE -> DREAD` handoff. At the slow corner `WE#` deasserts about `2.843 ns`
+after the clock edge, the data T registers release the bus at worst around
+`2.998 ns`, and `OE#` does not assert until about `6.554 ns`. Thus the write
+pulse ends before the FPGA releases its data, while the SRAM does not begin
+driving until roughly `3.5 ns` after that release. This removes the previous
+unconstrained contention window without adding a benchmark cycle.
+
+Official job `13081` reproduced the local route exactly: its placement and
+routing checksums match, it reports WNS/WHS `+0.133/+0.060 ns` with zero
+failing endpoints, and synthesis explicitly replicates all 32 T registers plus
+the `WE#` register for their `IOB=TRUE` attributes. The generated 82 MHz
+bitstream SHA-256 is
+`400272094bd6bf498a75b9e14736ec163d9a3d035a7500e3b21d80f83f614f2c`.
+The 80 MHz fallback bitstream from job `13075` has SHA-256
+`775efeb3934fcbc752868ec017caf0dfdae3c49035e310801a5bffbabc075590`.
+Both branches are GitLab-build-complete; the 80 MHz branch carries the prior
+100-point board evidence. The two recovery images were then tested independently
+on board `03`. Submission `46525` (job `13075`, exact 80 MHz rollback) passed at
+100 points / 158 ms. Submission `46524` (job `13081`, repaired 82 MHz design)
+passed at 100 points / 154 ms with `Data memory content verified`. This closes
+the 50-point regression without adding a benchmark cycle and confirms that the
+IOB control repair, rather than a workload-specific RTL change, restores board
+correctness. Submission `46524` is now marked as the final work for the
+CRYPTONIGHT lab; the 80 MHz image remains the independently verified fallback.
+
+## 2026-07-28 ordinary-path screening after the board repair
+
+The board-correct IOB source was kept separate from the dirty research worktree
+and used as the correctness reference. The ordinary dual-issue path was then
+screened with the four direct-entry 2026 images. The reference vector was
+`[2359385, 3552628, 12643970, 281804]`, totaling `18837787` cycles.
+
+Three low-risk ideas were rejected after measurement:
+
+- Setting `BASE_SRAM_READ_WAIT=0` changed STREAM by only 16 cycles and did not
+  improve the total. The shorter base-bus state was therefore not retained.
+- A generic same-cycle AND to `SLLI.W #2` wake path passed RTL parsing, feature
+  tests, and all four hashes, but measured `[2359385, 3552628, 12583185,
+  281804]`, nine cycles slower. The raw-producer probe was removed.
+- An ExtRAM read/write handoff reduced internal store-drain blocking but left
+  the benchmark vector unchanged; the dependent issue recurrence remains the
+  CryptoNight limit.
+
+A selective second cache copy for one tag class was the only positive cycle
+screen. It passed all four output hashes and produced
+`[2359385, 3516484, 12583176, 281804]`, totaling `18740849` cycles, a gain of
+`36144` cycles. The implementation adds about 40 BRAM tiles and its 85 MHz
+synthesis report has only `+0.073 ns` setup slack with negative hold slack.
+The 82 MHz implementation did not finish synthesis within five minutes, so
+this candidate is rejected for formal submission. The verified IOB source and
+its 100-point board result remain the active compliance baseline.
+
+The 2026-07-28 ExtRAM screening continued in isolated copies. A same-bank
+continuous-write state retained all hashes but did not change CRYPTONIGHT,
+because the loop produces alternating store/load requests rather than a
+consecutive store stream. Allowing a response-boundary read-to-read takeover
+reduced MATRIX by 6,153 cycles and CRYPTONIGHT by 30,442 cycles in combination
+with the previously tested write-to-read handoff, but the complete gain was
+well below the 220 ms target and adds a long bus ready/response path. A newly
+retired full-word store bypass retained the two tested hashes but exposed a
+Verilator combinational cycle through `data_req_ready` and was rejected. None
+of these scratch changes entered the formal branch.
+
+The final frequency sweep was closed after complete routed runs: 83 MHz had
+WNS `-0.073 ns` / WHS `+0.048 ns`, and 85 MHz had WNS `-0.090 ns` / WHS
+`+0.033 ns`; both fail setup. The 84 MHz run was stopped after an intermediate
+negative slack result and no final report. The IOB-locked 82 MHz source remains
+the only positive-WNS board-correct candidate.
+
+The isolated ExtRAM bus follow-up was measured against the same reference. A
+registered `EXT_DWRITE` state that accepts a following write without returning
+to `EXT_IDLE`, combined with a normal write-to-read boundary handoff, retained
+all four dump hashes and produced
+`[2359385, 3546475, 12613528, 276194]` (total `18795582`). Allowing a normal
+read-to-write request on the read response edge also retained all hashes and
+changed only the mixed workload further, to
+`[2359385, 3546475, 12613536, 271147]` (total `18790543`). The bus request
+ready/response cone is longer, and CRYPTONIGHT's dependent recurrence does not
+benefit, so neither scratch variant entered the formal branch.
+
+Separately, allowing a full store buffer to accept a push on the same edge as a
+successful drain passed the unit, feature, system, and four-dump checks. Its
+baseline comparison was `[2359385, 3552536, 12643970, 279156]`, a 2,740-cycle
+gain concentrated in MATRIX/MIXED. The added retirement-to-memory ready path
+was not routed and the change was kept out of the board-correct source. A
+generic early-multiply wake to both ALU queues was also hash-correct but had no
+cycle gain (and a repeat varied by eight cycles); it was removed.
+
+## 2026-07-28 generic MUL-to-ADD fusion rejection
+
+An isolated prototype exposed the ALU queue's selected reservation metadata and
+captured a generic `OP_MUL -> OP_ALU/ALU_ADD` single-dependency pair at the
+multiplier issue edge. The fused result was completed under the ADD ROB tag,
+with independent wake channels for ALU, load, special, and store queues. This
+was deliberately based only on dynamic tags, source readiness, age, and uop
+fields; it used no PC or benchmark constant.
+
+The prototype passed Vivado 2019.2 RTL parsing, the 69-cycle feature test, the
+57-cycle system test, and all four 2026 output hashes. On the reference source,
+however, the vector changed from `[2359385, 3552628, 12643970, 281804]` to
+`[2359385, 3552628, 12857357, 281804]`: CRYPTONIGHT regressed by `213387`
+cycles and the total rose to `19051174`. The workload captured `1048575`
+fusions and consumed the corresponding ALU reservation, so this was not a
+missed-opportunity result. Instrumented counters showed head-load wait rising
+from `40` to `180971` cycles and ExtRAM read blocking from `30401` to `61103`;
+freeing EX1 changed the memory request cadence even when the non-ALU fused wake
+and ROB completion were delayed by one cycle. Gating fusion on an empty store
+sequence queue eliminated all captures and restored the baseline, confirming
+that the generic path has no safe positive region on this workload.
+
+The candidate was deleted with its performance-only instrumentation and was not
+copied into the IOB-locked source. The board-correct 82 MHz branch therefore
+retains the four-test reference vector and the 100-point hardware evidence.
+
+## 2026-07-28 three-lane dependency screen
+
+An isolated ordinary-path prototype added a third ALU side lane when EX0 was
+occupied by a load. It also tried exact completion-to-retirement bypasses for
+ALU, ExtRAM load, and multiply results, followed by a second waiting-consumer
+port for a freshly produced ALU tag. The implementation used only queue tags,
+age, source readiness, and execution results; no program counter or workload
+constant was used.
+
+The prototype passed Vivado 2019.2 RTL parsing and the complete CRYPTONIGHT
+memory hash. Its best measured result was `12552430` cycles versus the formal
+reference `12643970`, a gain of about 91.5k cycles, but the steady loop stayed
+at 11 cycles per iteration and the second-consumer addition produced a
+Verilator `UNOPTFLAT` combinational warning through the same-cycle result
+signal. It therefore cannot recover the roughly 798k cycles needed for the
+0.22 s four-test target and was rejected for timing and structural risk. All
+prototype RTL and performance-only instrumentation remain outside this branch.
+
+## 2026-07-28 recurrence and control-flow screening
+
+The next isolated screen measured the stable CRYPTONIGHT issue schedule rather
+than waiting for complete runs after every edit. The board-correct core settles
+at 11 cycles per loop. A representative modulo schedule pairs `0x70/0x5c`,
+`0x60/0x64`, `0x74/0x80`, `0x7c/0x88`, and the branch with the next iteration's
+`0x40`; the remaining dependency steps issue singly. This confirms that a
+useful structural candidate must remove one full recurrence cycle, not merely
+increase aggregate ALU issue count.
+
+Full-run counters also rule out the external request channel as that cycle.
+The zero-extra-wait control run completed in `12583171` cycles with exactly
+`2097152` ExtRAM reads and `2621440` ExtRAM writes, but only 10 blocked load
+request cycles and three blocked store-drain cycles. The board-equivalent
+extra-read-wait upper-bound experiment saved only 60,795 cycles. Additional
+EX0 address hints, speculative cache-miss launch, and ExtRAM write/read
+handoffs retained the expected hash but did not move the `12643970`-cycle
+reference.
+
+A symmetric ALU waiting port proved that the `0x88` XOR is available when the
+dependency-follow lane issues `0x80`; issuing both together was functionally
+observable, but the steady branch interval changed from 11 to 12 cycles. A
+separate generic side-branch prototype exposed a control uop waiting on the
+current ALU result and issued it beside its producer. It did create same-cycle
+`0x7c`/`0x8c` pairs, but completing the branch before the single-checkpoint
+machinery's normal boundary eventually left an unresolved ROB producer and
+stopped progress. Restricting the shortcut to already-correct predictions did
+not remove that invariant violation. Both paths were rejected before a full
+hash run; neither entered the formal source.
+
+The rejected worktrees and generated traces were then removed. The clean
+82 MHz IOB branch, its four-test reference vector, and the 100-point board
+result remain unchanged.
+
+## 2026-07-28 same-bank and control-dependency follow-up
+
+Three generic queue policies were screened against the stable 11-cycle
+CRYPTONIGHT recurrence and were removed before any formal branch change:
+
+- Steering a single ALU allocation to the bank with more free capacity caused
+  8/13-cycle phase jitter.
+- Moving only when the statically selected staging bank was unavailable kept an
+  11-cycle interval and gave no gain.
+- Moving when the selected bank had one slot or less introduced 10/13/14-cycle
+  jitter and lower progress.
+
+An isolated same-bank second-issue port was then enabled only when the second
+ready entry's dynamic ROB tag matched an unresolved control dependency. The
+condition used queue age, source readiness, and tags only. All four output
+hashes passed, but the vector changed only from
+`[2359385, 3552628, 12643970, 281804]` to
+`[2359385, 3552628, 12643963, 281804]`, a seven-cycle total gain. The
+steady branch interval remained 11 cycles, and the extra issue/delete path
+was not routed; it is rejected.
+
+A separate control-fusion prototype tried to evaluate a waiting conditional
+branch from an ALU producer preview and remove the branch from the special
+queue. It violated the single-checkpoint/ROB completion boundary and stopped
+with `head_pc=0x1c002114` (`STORE`, `done=0`) after roughly 100k cycles. The
+prototype was reverted without a full hash or timing run.
+
+All three scratch worktrees were removed. The IOB-locked 82 MHz source and its
+100-point board evidence remain the only delivery baseline.
+
+## 2026-07-28 85 MHz timing screen and 85.7 MHz threshold probe
+
+The same IOB-locked source was implemented with Vivado 2019.2 at exactly
+85 MHz using `Performance_ExplorePostRoutePhysOpt`. The final post-route
+checkpoint is timing-clean at setup WNS/TNS `+0.001/0 ns` and hold WHS/THS
+`+0.033/0 ns`, with zero failing endpoints. The physical audit found all 32
+ExtRAM T registers in `OLOGICE2.TFF`, `WE#` in `OLOGICE2.OUTFF`, all 32 write
+data registers in `OLOGICE2.OUTFF`, and all 32 read-data registers in ILOGIC.
+The bitstream SHA-256 is
+`af82a473848c09751cb34beb4e6bdbcebe5d0e3a5848d5130503ac8fb75e59a3`.
+
+The unchanged vector `[2359385, 3552628, 12643970, 281804]` models as
+`221.621 ms` at 85 MHz, so frequency alone still misses the 0.22 s target by
+`1.621 ms`. A targeted 85.7 MHz local implementation was screened with
+`ExtraTimingOpt`, `ExtraPostPlacementOpt`, `NoTimingRelaxation`, and aggressive
+post-route physical optimization. Its setup result remained negative during
+the routed/post-route screen; the temporary implementation was stopped before
+bitstream generation and did not affect the 85 MHz candidate.
