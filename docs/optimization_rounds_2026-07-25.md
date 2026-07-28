@@ -1125,3 +1125,43 @@ post-route physical optimization. The final setup result was
 diagnostic bitstream was generated, but the negative setup slack rejects this
 frequency as a submission candidate. The 82 MHz board-validated source remains
 the delivery baseline.
+
+## 2026-07-28 85.7 MHz fanout closure
+
+The 85.7 MHz retry was treated as a physical closure problem rather than an
+instruction-specific optimization. Vivado timing reports showed the remaining
+paths were dominated by long routed control nets from EX0 completion into the
+decode and issue queues. The retained source therefore applies
+`max_fanout = 32` only to three single-bit controls: `exec0_accept`,
+`exec0_valid_q`, and `branch_recovery_valid_q`. The attributes preserve the
+registered interfaces and do not change dispatch, recovery, or retirement
+semantics.
+
+The final Vivado 2019.2 implementation used `Performance_ExtraTimingOpt`,
+`ExtraPostPlacementOpt`, `NoTimingRelaxation`, and post-route
+`AggressiveExplore`. With a requested 85.7 MHz clock (actual IP output
+85.68702 MHz), final timing is setup WNS/TNS `+0.002/0 ns` and hold WHS/THS
+`+0.060/0 ns`, with zero failing endpoints. The bitstream SHA-256 is
+`6ecacf3b5535b16e95b8846c03e046c59c97a53bf4f3372146124210c0ff19fb`.
+The same final checkpoint retains all 32 ExtRAM tristate registers in
+`OLOGICE2.TFF`, `WE#` and all 32 write-data registers in `OLOGICE2.OUTFF`,
+and all 32 read-data registers in `ILOGICE2.IFF`.
+A clean rebuild from the submission `src/soc` tree reproduced the same timing
+summary and generated bitstream SHA-256
+`ca79fb3658b69f55575ebb8983d49028a506c6d15487c2bebfe5249c5cf9eb7b`.
+
+The complete XSim regression and the four official memory hashes passed. The
+active-cycle vector remains `[2359385, 3552628, 12643970, 281804]`, totaling
+`18837787` cycles, or about `219.844 ms` at the actual generated frequency.
+The static source clock IP and UART clock parameter are set to the same 85.7
+MHz request for submission builds.
+
+Two larger physical variants were rejected before this final form. Adding
+fanout constraints to the 32-bit branch recovery PC and invalidate-address
+registers degraded the final setup result to `-0.062 ns`. Replacing the
+implementation strategy with `Performance_ExplorePostRoutePhysOpt` degraded
+it to `-0.099 ns`. A separate ExtRAM write/read handoff saved 47,244 simulated
+cycles while retaining all four hashes, but its 85.7 MHz implementation reached
+only `-0.089 ns` setup WNS and is not included. The write-to-read-only subset
+saved 35,737 cycles; it remains an isolated experiment because it has not
+demonstrated a positive-timing, board-safe result.

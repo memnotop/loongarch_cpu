@@ -305,7 +305,9 @@ module compact_ooo_cpu #(
     logic [31:0] issue1_src1_now;
     logic [31:0] issue1_src2_now;
     logic       issue1_from_reserved_follow;
-    logic       exec0_accept;
+    // Keep the global execution-slot accept predicate physically local. It
+    // drives queue issue enables and memory/control guards on every cycle.
+    (* max_fanout = 32 *) logic exec0_accept;
     logic       exec1_accept;
 
     logic       alloc0_is_alu;
@@ -496,7 +498,7 @@ module compact_ooo_cpu #(
     logic       alu_exec0_fallback_is_queue0;
     logic       alu_secondary_exec0_eligible;
 
-    logic       exec0_valid_q;
+    (* max_fanout = 32 *) logic exec0_valid_q;
     logic       exec0_writes_q;
     logic       exec0_short_writes_q;
     (* keep = "true" *) logic exec0_alu0_wake_valid_q;
@@ -585,7 +587,7 @@ module compact_ooo_cpu #(
     logic [31:0] branch_next_pc;
     logic       branch_mispredict_now;
     logic       branch_mispredict;
-    logic       branch_recovery_valid_q;
+    (* max_fanout = 32 *) logic branch_recovery_valid_q;
     rob_tag_t   branch_recovery_id_q;
     logic [31:0] branch_recovery_pc_q;
     logic       branch_recovery_rd_we_q;
