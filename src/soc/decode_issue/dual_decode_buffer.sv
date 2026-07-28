@@ -28,6 +28,9 @@ module dual_decode_buffer (
 
     uop_t slot0_q;
     uop_t slot1_q;
+    // Keep a dedicated physical copy for the slot-1 register-file index.
+    // Direct control issue otherwise shares the high-fanout packed-uop bit.
+    (* keep = "true" *) logic [4:0] slot1_rk_direct_q;
     uop_t slot0_next;
     uop_t slot1_next;
     logic slot0_direct_b_exact_q;
@@ -127,19 +130,21 @@ module dual_decode_buffer (
         output1_use_rj_o = slot1_q.use_rj;
         output1_rj_o = slot1_q.rj;
         output1_use_rk_o = slot1_q.use_rk;
-        output1_rk_o = slot1_q.rk;
+        output1_rk_o = slot1_rk_direct_q;
     end
 
     always_ff @(posedge clk) begin
         if (!rstn || flush_i) begin
             slot0_q <= '0;
             slot1_q <= '0;
+            slot1_rk_direct_q <= 5'b0;
             slot0_direct_b_exact_q <= 1'b0;
             pair_target_match_q <= 1'b0;
             count_q <= 2'd0;
         end else begin
             slot0_q <= slot0_next;
             slot1_q <= slot1_next;
+            slot1_rk_direct_q <= slot1_next.rk;
             slot0_direct_b_exact_q <= slot0_direct_b_exact_next;
             // Keep the target equality and exact-B proof on parallel FF D
             // cones.  Allocation observes only their registered conjunction.
