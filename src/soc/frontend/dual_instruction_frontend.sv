@@ -42,9 +42,9 @@ module dual_instruction_frontend #(
     localparam logic [FIFO_PTR_W:0] FIFO_LOOKUP_RESERVE =
         {{(FIFO_PTR_W-1){1'b0}}, 2'b10};
 
-    (* ram_style = "distributed" *)
+    (* ram_style = "registers" *)
     logic [FETCH_PKT_WIDTH-1:0] fifo_even_q [FIFO_BANK_DEPTH-1:0];
-    (* ram_style = "distributed" *)
+    (* ram_style = "registers" *)
     logic [FETCH_PKT_WIDTH-1:0] fifo_odd_q [FIFO_BANK_DEPTH-1:0];
     logic [FIFO_PTR_W-1:0] fifo_head_q;
     logic [FIFO_PTR_W-1:0] fifo_tail_q;
