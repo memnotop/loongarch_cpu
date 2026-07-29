@@ -107,6 +107,7 @@ module dual_bank_sram_bus #(
     logic ext_early_adopt;
     logic ext_early_adopt_fire;
     logic ext_write_to_read_fire;
+    logic ext_read_to_write_ready;
     logic ext_early_unclaimed_q;
     logic ext_early_grace_q;
     logic base_read_start;
@@ -148,6 +149,7 @@ module dual_bank_sram_bus #(
                                 (data_req_write_i || !data_read_pending_q)) ||
                                ((ext_state_q == EXT_DWRITE) &&
                                 data_req_write_i) ||
+                               ext_read_to_write_ready ||
                                ((EXT_SRAM_READ_WAIT != 0) &&
                                 (ext_state_q == EXT_DWRITE) &&
                                 !data_req_write_i && !data_read_pending_q);
@@ -167,6 +169,13 @@ module dual_bank_sram_bus #(
         data_req_valid_i && data_is_ext &&
         (ext_state_q == EXT_DWRITE) &&
         !data_req_write_i && !data_read_pending_q;
+    // A completed architectural read can accept the next ordered store on
+    // its response edge. The SRAM remains in read mode for the full current
+    // cycle; the registered address, payload, and state take effect only
+    // after that edge, so no read/write pin phase is shortened.
+    assign ext_read_to_write_ready = data_req_valid_i && data_is_ext &&
+        data_req_write_i && (ext_state_q == EXT_DREAD) &&
+        (ext_wait_q == 0) && !ext_early_unclaimed_q;
     assign uart_data_fire = data_req_valid_i && data_req_ready_o && data_is_uart;
     assign inst_fire = inst_req_valid_i && inst_req_ready_o;
     assign base_read_start = base_data_fire && !data_req_write_i;
@@ -393,7 +402,17 @@ module dual_bank_sram_bus #(
                         if (!ext_early_unclaimed_q || ext_early_adopt_fire) begin
                             data_rsp_valid_o <= 1'b1;
                             ext_rsp_select_q <= 1'b1;
-                            ext_state_q <= EXT_IDLE;
+                            if (ext_data_fire && data_req_write_i) begin
+                                // Retire the old read response and register
+                                // the next store together. DWRITE begins in
+                                // the following cycle with a full write pulse.
+                                ext_data_addr_q <= data_req_addr_i[21:2];
+                                ext_data_wdata_q <= data_req_wdata_i;
+                                ext_data_be_q <= data_req_be_i;
+                                ext_state_q <= EXT_DWRITE;
+                            end else begin
+                                ext_state_q <= EXT_IDLE;
+                            end
                             ext_early_grace_q <= 1'b0;
                         end else if (ext_early_grace_q) begin
                             // Keep the precharged word for one normal-request
