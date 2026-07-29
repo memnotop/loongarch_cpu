@@ -146,6 +146,8 @@ module dual_bank_sram_bus #(
                                ((ext_state_q == EXT_IDLE) &&
                                 !ext_early_start &&
                                 (data_req_write_i || !data_read_pending_q)) ||
+                               ((ext_state_q == EXT_DWRITE) &&
+                                data_req_write_i) ||
                                ((EXT_SRAM_READ_WAIT != 0) &&
                                 (ext_state_q == EXT_DWRITE) &&
                                 !data_req_write_i && !data_read_pending_q);
@@ -408,7 +410,13 @@ module dual_bank_sram_bus #(
                     // Keeping this unconditional avoids a request-dependent
                     // IOB clock-enable path on the turnaround critical cone.
                     ext_data_addr_q <= data_req_addr_i[21:2];
-                    if (ext_write_to_read_fire) begin
+                    if (ext_data_fire && data_req_write_i) begin
+                        // A write may retarget the registered payload while
+                        // WE# stays asserted, avoiding an idle write bubble.
+                        ext_data_wdata_q <= data_req_wdata_i;
+                        ext_data_be_q <= data_req_be_i;
+                        ext_state_q <= EXT_DWRITE;
+                    end else if (ext_write_to_read_fire) begin
                         // The write has occupied its full SRAM cycle. Retarget
                         // the registered address and start the waiting read
                         // without inserting an idle arbitration cycle.
