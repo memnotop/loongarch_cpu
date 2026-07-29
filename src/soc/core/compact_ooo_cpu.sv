@@ -238,6 +238,14 @@ module compact_ooo_cpu #(
     logic       cache_result_writes_q;
     logic [31:0] cache_result_data_q;
 
+    // EX0 keeps a side-effect-free payload offer separate from the slot
+    // handshake.  Queue pops and architectural state use issue0_fire below;
+    // the ALU operand registers may preload from the offer while EX0 is held.
+    logic       issue0_offer_valid;
+    logic       issue0_offer_from_load;
+    logic       issue0_offer_from_special;
+    logic       issue0_offer_from_alu0;
+    logic       issue0_offer_from_alu1;
     logic       issue0_valid;
     logic       issue1_valid;
     rob_tag_t   issue0_id;
@@ -1981,6 +1989,9 @@ module compact_ooo_cpu #(
           !exec0_fast_cache_lookup_q &&
           !exec0_cache_order_blocked_q &&
           (!mem_guard_valid_q || mem_guard_discard_q)));
+    // The preparation slot has its own queue/lookup fire.  Keep this
+    // independent prefetch so a ready load can backfill the slot on the same
+    // edge that EX0 releases an older uop.
     assign load_prep_fill = !branch_mispredict && !branch_mispredict_now &&
         (!load_prep_valid_q || load_prep_replace_ready) &&
         load_candidate_valid &&
@@ -2235,18 +2246,23 @@ module compact_ooo_cpu #(
          ((exec0_id_q[ROB_INDEX_WIDTH-1:0] == head_q) &&
           mem_store_empty));
 
+    // Candidate generation is an offer, not ownership.  Keep the live cache
+    // response out of the offer payload path; only the fire below may pop a
+    // queue entry or admit metadata into EX0.
     assign load_candidate_eligible = load_exec_candidate_valid &&
-        exec0_accept &&
         !(exec0_fast_cache_lookup_q && dcache_lookup_valid);
     assign mul_candidate_eligible = special_candidate_valid &&
         (special_candidate_uop.kind == OP_MUL) && mul_ready;
     assign special_candidate_eligible = special_candidate_valid &&
-        (special_candidate_uop.kind != OP_MUL) && exec0_accept;
+        (special_candidate_uop.kind != OP_MUL);
     assign choose_load_candidate = load_candidate_eligible &&
         (!special_candidate_eligible ||
          (load_exec_candidate_age <= special_candidate_age));
+    // The direct load lookup and waiting-entry consume are side effects of
+    // EX0 ownership, so they remain fire-qualified even though the payload
+    // offer is continuously available for operand preloading.
     assign load_exec_select = !branch_mispredict &&
-        !branch_mispredict_now && choose_load_candidate;
+        !branch_mispredict_now && issue0_fire && issue0_offer_from_load;
     assign chain_capture0_dependency = alu0_dispatch_q.src1.ready
         ? alu0_dispatch_q.src2.tag
         : alu0_dispatch_q.src1.tag;
@@ -2362,7 +2378,11 @@ module compact_ooo_cpu #(
                 : alu1_candidate_uop.imm);
 
     always_comb begin
-        issue0_valid = 1'b0;
+        issue0_offer_valid = 1'b0;
+        issue0_offer_from_load = 1'b0;
+        issue0_offer_from_special = 1'b0;
+        issue0_offer_from_alu0 = 1'b0;
+        issue0_offer_from_alu1 = 1'b0;
         issue0_id = '0;
         issue0_uop = '0;
         issue0_src1_now = 32'b0;
@@ -2407,8 +2427,9 @@ module compact_ooo_cpu #(
 
         if (!branch_mispredict && !branch_mispredict_now &&
             (load_candidate_eligible || special_candidate_eligible)) begin
-            issue0_valid = 1'b1;
+            issue0_offer_valid = 1'b1;
             if (choose_load_candidate) begin
+                issue0_offer_from_load = 1'b1;
                 issue0_id = load_exec_candidate_tag;
                 issue0_uop = load_exec_candidate_uop;
                 issue0_src1_now = load_exec_candidate_src1;
@@ -2422,13 +2443,13 @@ module compact_ooo_cpu #(
                 issue0_load_cache_data = dcache_lookup_data;
                 issue0_load_fast_lookup = dcache_lookup_fast_start;
             end else begin
+                issue0_offer_from_special = 1'b1;
                 issue0_id = special_candidate_tag;
                 issue0_uop = special_candidate_uop;
                 issue0_src1_now = special_candidate_src1;
                 issue0_src2_now = special_candidate_src2;
                 issue0_writes = special_candidate_writes;
                 issue0_short_writes = special_candidate_short_writes;
-                special_issue_ready = 1'b1;
             end
 
             if (!issue1_valid && exec1_accept &&
@@ -2470,10 +2491,11 @@ module compact_ooo_cpu #(
                     alu1_issue_ready = 1'b1;
                 end
 
-                if (exec0_accept && alu0_candidate_valid &&
+                if (alu0_candidate_valid &&
                     alu1_candidate_valid && alu_secondary_exec0_eligible) begin
-                    issue0_valid = 1'b1;
+                    issue0_offer_valid = 1'b1;
                     if (alu_primary_is_queue0) begin
+                        issue0_offer_from_alu1 = 1'b1;
                         issue0_id = alu1_candidate_tag;
                         issue0_uop = alu1_candidate_uop;
                         issue0_src1_now = alu1_candidate_src1;
@@ -2481,8 +2503,8 @@ module compact_ooo_cpu #(
                         issue0_writes = alu1_candidate_writes;
                         issue0_short_writes =
                             alu1_candidate_short_writes;
-                        alu1_issue_ready = 1'b1;
                     end else begin
+                        issue0_offer_from_alu0 = 1'b1;
                         issue0_id = alu0_candidate_tag;
                         issue0_uop = alu0_candidate_uop;
                         issue0_src1_now = alu0_candidate_src1;
@@ -2490,27 +2512,26 @@ module compact_ooo_cpu #(
                         issue0_writes = alu0_candidate_writes;
                         issue0_short_writes =
                             alu0_candidate_short_writes;
-                        alu0_issue_ready = 1'b1;
                     end
                 end
-            end else if (exec0_accept && alu_exec0_fallback_valid) begin
-                issue0_valid = 1'b1;
+            end else if (alu_exec0_fallback_valid) begin
+                issue0_offer_valid = 1'b1;
                 if (alu_exec0_fallback_is_queue0) begin
+                    issue0_offer_from_alu0 = 1'b1;
                     issue0_id = alu0_candidate_tag;
                     issue0_uop = alu0_candidate_uop;
                     issue0_src1_now = alu0_candidate_src1;
                     issue0_src2_now = alu0_candidate_src2;
                     issue0_writes = alu0_candidate_writes;
                     issue0_short_writes = alu0_candidate_short_writes;
-                    alu0_issue_ready = 1'b1;
                 end else begin
+                    issue0_offer_from_alu1 = 1'b1;
                     issue0_id = alu1_candidate_tag;
                     issue0_uop = alu1_candidate_uop;
                     issue0_src1_now = alu1_candidate_src1;
                     issue0_src2_now = alu1_candidate_src2;
                     issue0_writes = alu1_candidate_writes;
                     issue0_short_writes = alu1_candidate_short_writes;
-                    alu1_issue_ready = 1'b1;
                 end
             end
         end
@@ -2525,7 +2546,7 @@ module compact_ooo_cpu #(
         end
 
         if (alu_control_direct_issue) begin
-            issue0_valid = 1'b1;
+            issue0_offer_valid = 1'b1;
             issue0_id = alloc1_id;
             issue0_uop = decode1;
             issue0_src1_now = alloc1_direct_src1.data;
@@ -2541,8 +2562,22 @@ module compact_ooo_cpu #(
             issue1_src2_now = alloc0_direct_src2.data;
         end
 
+        // Queue ownership is the offer/accept handshake.  The issue1 path
+        // may already have asserted a ready bit, so retain it when EX0 takes
+        // the other ALU candidate on the same edge.
+        if (issue0_offer_from_special && exec0_accept) begin
+            special_issue_ready = 1'b1;
+        end
+        if (issue0_offer_from_alu0 && exec0_accept) begin
+            alu0_issue_ready = 1'b1;
+        end
+        if (issue0_offer_from_alu1 && exec0_accept) begin
+            alu1_issue_ready = 1'b1;
+        end
+
     end
 
+    assign issue0_valid = issue0_offer_valid && exec0_accept;
     assign issue0_fire = issue0_valid;
     assign issue1_fire = issue1_valid;
     assign issue0_to_exec = issue0_fire;
@@ -2896,19 +2931,11 @@ module compact_ooo_cpu #(
                 exec0_valid_q <= 1'b1;
                 exec0_alu0_wake_valid_q <= issue0_short_writes;
                 exec0_alu1_wake_valid_q <= issue0_short_writes;
-            end
-            if (exec0_accept) begin
-                exec0_writes_q <= issue0_to_exec && issue0_writes;
+                exec0_writes_q <= issue0_writes;
                 exec0_id_q <= issue0_id;
                 exec0_uop_q <= issue0_uop;
                 exec0_src1_q <= issue0_src1_now;
                 exec0_src2_q <= issue0_src2_now;
-                exec0_alu_lhs_q <= issue0_uop.use_pc
-                    ? issue0_uop.pc
-                    : issue0_uop.use_rj ? issue0_src1_now : 32'b0;
-                exec0_alu_rhs_q <= issue0_uop.use_rk
-                    ? issue0_src2_now
-                    : issue0_uop.imm;
                 exec0_memory_addr_q <= issue0_load_memory_addr;
                 exec0_memory_target_q <= classify_data_target(
                     issue0_load_memory_addr
@@ -2926,6 +2953,17 @@ module compact_ooo_cpu #(
                     issue0_load_fast_lookup;
                 exec0_load_order_ready_q <= store_order_query_issue &&
                     store_order_query_permitted;
+            end
+            // Operand data is a speculative, side-effect-free offer.  It may
+            // be preloaded while EX0 is occupied; ID/uop/cache/order state
+            // above remains strictly fire-qualified.
+            if (issue0_offer_valid) begin
+                exec0_alu_lhs_q <= issue0_uop.use_pc
+                    ? issue0_uop.pc
+                    : issue0_uop.use_rj ? issue0_src1_now : 32'b0;
+                exec0_alu_rhs_q <= issue0_uop.use_rk
+                    ? issue0_src2_now
+                    : issue0_uop.imm;
             end
             if (issue0_to_exec) begin
                 exec0_short_writes_q <= issue0_short_writes;
