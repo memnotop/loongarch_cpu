@@ -103,6 +103,8 @@ module dual_instruction_frontend #(
     logic [FIFO_PTR_W:0] consume_count_wide;
     logic [FIFO_PTR_W:0] pop_count_wide;
     logic [FIFO_PTR_W:0] push_count_wide;
+    logic [FIFO_PTR_W:0] fifo_store_count_wide;
+    logic [FIFO_PTR_W:0] fifo_head_advance_wide;
     logic [FIFO_PTR_W:0] stored_push_count_wide;
     logic [FIFO_PTR_W:0] lookup_push_count_wide;
     logic [FIFO_PTR_W:0] fifo_count_after_pop;
@@ -163,6 +165,10 @@ module dual_instruction_frontend #(
         {{(FIFO_PTR_W-1){1'b0}}, consume_i};
     assign pop_count_wide = {{(FIFO_PTR_W-1){1'b0}}, pop_count};
     assign push_count_wide = {{(FIFO_PTR_W-1){1'b0}}, push_count};
+    assign fifo_store_count_wide =
+        {{(FIFO_PTR_W-1){1'b0}}, (push_count - push_consume_count)};
+    assign fifo_head_advance_wide = pop_count_wide +
+        {{(FIFO_PTR_W-1){1'b0}}, push_consume_count};
     assign stored_push_count_wide =
         {{(FIFO_PTR_W-1){1'b0}}, stored_push_count};
     assign lookup_push_count_wide =
@@ -243,16 +249,12 @@ module dual_instruction_frontend #(
         if (push_consume_count > push_count) begin
             push_consume_count = push_count;
         end
-        stored_push_count = push_count - push_consume_count;
+        // Always write both packets. If a packet is consumed directly in this
+        // cycle, the sequential head/count update skips it, so the write is
+        // never visible as a duplicate FIFO entry.
+        stored_push_count = push_count;
         stored_push0 = push0;
         stored_push1 = push1;
-        if (push_consume_count == 1) begin
-            stored_push0 = push1;
-            stored_push1 = '0;
-        end else if (push_consume_count == 2) begin
-            stored_push0 = '0;
-            stored_push1 = '0;
-        end
     end
 
     always_comb begin
@@ -325,7 +327,7 @@ module dual_instruction_frontend #(
         if (rstn && !flush_valid_i) begin
             assert (fifo_count_q <= FIFO_CAPACITY)
                 else $fatal(1, "frontend FIFO count exceeded capacity");
-            assert (stored_push_count_wide <=
+            assert (fifo_store_count_wide <=
                     (FIFO_CAPACITY - fifo_count_after_pop))
                 else $fatal(1, "frontend FIFO push exceeded free capacity");
         end
@@ -382,16 +384,17 @@ module dual_instruction_frontend #(
                 cache_valid_q[invalidate_addr_i[CACHE_INDEX_BITS+2:3]] <= 1'b0;
             end
         end else begin
-            if (pop_count != 0) begin
-                fifo_head_q <= fifo_head_q + pop_count;
+            if ((pop_count != 0) || (push_consume_count != 0)) begin
+                fifo_head_q <= fifo_head_q +
+                    fifo_head_advance_wide[FIFO_PTR_W-1:0];
             end
             if (stored_push_count != 0) begin
                 fifo_tail_q <= fifo_tail_q + stored_push_count;
             end
-            unique case ({stored_push_count != 0, pop_count != 0})
-                2'b10: fifo_count_q <= fifo_count_q + stored_push_count_wide;
+            unique case ({fifo_store_count_wide != 0, pop_count != 0})
+                2'b10: fifo_count_q <= fifo_count_q + fifo_store_count_wide;
                 2'b01: fifo_count_q <= fifo_count_q - pop_count_wide;
-                2'b11: fifo_count_q <= fifo_count_q + stored_push_count_wide -
+                2'b11: fifo_count_q <= fifo_count_q + fifo_store_count_wide -
                                            pop_count_wide;
                 default: fifo_count_q <= fifo_count_q;
             endcase
