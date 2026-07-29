@@ -173,17 +173,23 @@ module ooo_memory_lane #(
     );
 
     assign store_ready_o = sb_push_ready;
-    assign data_req_valid_o = load_request || sb_drain_valid;
-    assign data_req_write_o = !load_request;
-    assign data_req_be_o = load_request ? 4'b1111 : sb_drain_be;
-    assign data_req_addr_o = load_request ? probe_addr : sb_drain_addr;
-    assign data_req_target_o = load_request
+    // Forwarding decides whether a probing load still needs the bus, but it
+    // never changes the load payload. Select the address/control payload from
+    // probe_valid so the store-buffer byte compare is not part of the SRAM
+    // address mux. A fully forwarded probe simply holds store drain for this
+    // cycle while data_req_valid_o remains low.
+    assign data_req_valid_o = load_request ||
+                              (sb_drain_valid && !probe_valid);
+    assign data_req_write_o = !probe_valid;
+    assign data_req_be_o = probe_valid ? 4'b1111 : sb_drain_be;
+    assign data_req_addr_o = probe_valid ? probe_addr : sb_drain_addr;
+    assign data_req_target_o = probe_valid
         ? probe_target
         : sb_drain_target;
-    assign data_req_wdata_o = load_request ? 32'b0 : sb_drain_data;
-    assign data_req_tag_o = load_request ? probe_tag : '0;
+    assign data_req_wdata_o = probe_valid ? 32'b0 : sb_drain_data;
+    assign data_req_tag_o = probe_valid ? probe_tag : '0;
     assign load_request_fire = load_request && data_req_ready_i;
-    assign sb_drain_ready = !load_request && data_req_ready_i;
+    assign sb_drain_ready = !probe_valid && data_req_ready_i;
 
     assign response_mask = byte_mask(load_merge_be_q);
     assign merged_response = (data_rsp_rdata_i & ~response_mask) |
