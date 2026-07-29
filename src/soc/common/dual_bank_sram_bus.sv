@@ -310,8 +310,12 @@ module dual_bank_sram_bus #(
                     base_data_addr_q <= data_req_addr_i;
                     base_data_wdata_q <= data_req_wdata_i;
                     base_data_be_q <= data_req_be_i;
+                    // The BaseRAM pins are inactive in IDLE, so preloading the
+                    // address here removes request-ready logic from the IOB
+                    // address data cone. A real data request or instruction
+                    // fetch below still overwrites it on the acceptance edge.
+                    base_ram_addr_q <= data_req_addr_i[21:2];
                     if (base_data_fire) begin
-                        base_ram_addr_q <= data_req_addr_i[21:2];
                         if (data_req_write_i) begin
                             base_state_q <= BASE_DWRITE;
                         end else begin
