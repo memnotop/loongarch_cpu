@@ -106,6 +106,7 @@ module dual_bank_sram_bus #(
     logic ext_early_write_handoff;
     logic ext_early_adopt;
     logic ext_early_adopt_fire;
+    logic ext_write_to_read_fire;
     logic ext_early_unclaimed_q;
     logic ext_early_grace_q;
     logic base_read_start;
@@ -144,7 +145,10 @@ module dual_bank_sram_bus #(
             data_req_ready_o = ext_early_adopt ||
                                ((ext_state_q == EXT_IDLE) &&
                                 !ext_early_start &&
-                                (data_req_write_i || !data_read_pending_q));
+                                (data_req_write_i || !data_read_pending_q)) ||
+                               ((EXT_SRAM_READ_WAIT != 0) &&
+                                (ext_state_q == EXT_DWRITE) &&
+                                !data_req_write_i && !data_read_pending_q);
         end else begin
             data_req_ready_o = (base_state_q == BASE_IDLE) &&
                                (data_req_write_i || !data_read_pending_q);
@@ -157,13 +161,17 @@ module dual_bank_sram_bus #(
     assign ext_data_fire = data_req_valid_i && data_req_ready_o && data_is_ext;
     assign ext_ram_write_start_o = ext_data_fire && data_req_write_i;
     assign ext_early_adopt_fire = ext_data_fire && ext_early_adopt;
+    assign ext_write_to_read_fire = (EXT_SRAM_READ_WAIT != 0) &&
+        data_req_valid_i && data_is_ext &&
+        (ext_state_q == EXT_DWRITE) &&
+        !data_req_write_i && !data_read_pending_q;
     assign uart_data_fire = data_req_valid_i && data_req_ready_o && data_is_uart;
     assign inst_fire = inst_req_valid_i && inst_req_ready_o;
     assign base_read_start = base_data_fire && !data_req_write_i;
     // An ExtRAM fire in EXT_DREAD is necessarily adoption of the existing
-    // early read.  Only an idle-state fire creates a new pending read token.
+    // early read. Idle and write-to-read fires create new pending tokens.
     assign ext_read_start = ext_data_fire && !data_req_write_i &&
-        (ext_state_q == EXT_IDLE);
+        ((ext_state_q == EXT_IDLE) || ext_write_to_read_fire);
     assign uart_read_start = uart_data_fire && !data_req_write_i;
     assign data_read_start = base_read_start || ext_read_start ||
         uart_read_start || ext_early_start || ext_early_write_handoff;
@@ -394,7 +402,21 @@ module dual_bank_sram_bus #(
                     end
                 end
                 default: begin
-                    if (ext_early_write_handoff) begin
+                    // Preload the next address throughout DWRITE. The SRAM is
+                    // still writing for this cycle, so an absent request can
+                    // safely update the address before the state returns idle.
+                    // Keeping this unconditional avoids a request-dependent
+                    // IOB clock-enable path on the turnaround critical cone.
+                    ext_data_addr_q <= data_req_addr_i[21:2];
+                    if (ext_write_to_read_fire) begin
+                        // The write has occupied its full SRAM cycle. Retarget
+                        // the registered address and start the waiting read
+                        // without inserting an idle arbitration cycle.
+                        ext_wait_q <= EXT_SRAM_READ_WAIT[2:0];
+                        ext_state_q <= EXT_DREAD;
+                        ext_early_unclaimed_q <= 1'b0;
+                        ext_early_grace_q <= 1'b0;
+                    end else if (ext_early_write_handoff) begin
                         ext_data_addr_q <= ext_early_read_addr_i[21:2];
                         ext_early_tag_q <= ext_early_read_tag_i;
                         ext_wait_q <= EXT_SRAM_READ_WAIT[2:0];
