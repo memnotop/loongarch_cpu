@@ -83,6 +83,8 @@ module write_through_word_cache #(
     // address bit 22 as the bank selector and bits 21:2 as the word address;
     // higher translated-address bits do not change physical SRAM identity.
     localparam integer TAG_BITS = 21 - INDEX_BITS;
+    localparam integer COLLISION_FILTER_BITS =
+        (INDEX_BITS < 4) ? INDEX_BITS : 4;
     localparam logic [INDEX_BITS-1:0] LAST_INDEX =
         {INDEX_BITS{1'b1}};
 
@@ -163,11 +165,16 @@ module write_through_word_cache #(
     // A cache-array update reaches the inferred BRAM one cycle after the
     // controller selects it. A read overlapping either the selected update or
     // that delayed write would observe the old BRAM word, so conservatively
-    // report a miss. Memory remains authoritative and the ordinary load path
-    // supplies the correct value.
+    // report a miss. Comparing a short index fingerprint is sufficient for
+    // correctness: every true collision has the same low bits, while a false
+    // positive merely falls back to authoritative memory.
     assign lookup_update_collision =
-        (update_valid && (update_index == lookup_index)) ||
-        (update_valid_q && (update_index_q == lookup_index));
+        (update_valid &&
+         (update_index[COLLISION_FILTER_BITS-1:0] ==
+          lookup_index[COLLISION_FILTER_BITS-1:0])) ||
+        (update_valid_q &&
+         (update_index_q[COLLISION_FILTER_BITS-1:0] ==
+          lookup_index[COLLISION_FILTER_BITS-1:0]));
     assign lookup_hit_o = lookup_status_qualified &&
         (lookup_store_collision
             ? lookup_store_full_collision
@@ -289,7 +296,8 @@ module write_through_word_cache #(
                 lookup_index_q <= lookup_index;
                 lookup_tag_q <= lookup_tag;
             end else if (lookup_valid_q && update_valid &&
-                         (update_index == lookup_index_q)) begin
+                         (update_index[COLLISION_FILTER_BITS-1:0] ==
+                          lookup_index_q[COLLISION_FILTER_BITS-1:0])) begin
                 lookup_force_miss_q <= 1'b1;
             end
             if (invalidate_all_i) begin
