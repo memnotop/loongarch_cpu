@@ -374,6 +374,7 @@ module compact_ooo_cpu #(
     rob_age_t   alloc1_direct_issue_age;
     logic       store_alu_direct_issue;
     logic       alu_control_direct_issue;
+    logic       alu_pair_direct_issue;
     logic       alu0_dispatch_direct_issue;
     logic       alu1_dispatch_direct_issue;
     rob_age_t   alu0_dispatch_queue_age;
@@ -1731,12 +1732,24 @@ module compact_ooo_cpu #(
         !alu0_dispatch_q.valid && !alu1_dispatch_q.valid &&
         !exec0_valid_q &&
         !branch_mispredict && !branch_mispredict_now;
+    assign alu_pair_direct_issue = (alloc_count == 2) &&
+        (decode0.kind == OP_ALU) && (decode1.kind == OP_ALU) &&
+        alloc0_direct_src1.ready && alloc0_direct_src2.ready &&
+        alloc1_direct_src1.ready && alloc1_direct_src2.ready &&
+        alu0_queue_empty && alu1_queue_empty &&
+        load_queue_empty && special_queue_empty &&
+        !load_prep_valid_q &&
+        !alu0_dispatch_q.valid && !alu1_dispatch_q.valid &&
+        exec0_accept && exec1_accept &&
+        !branch_mispredict && !branch_mispredict_now;
     assign alu0_dispatch_direct_issue = alu0_dispatch_valid &&
         ((store_alu_direct_issue && (alu0_dispatch_tag == alloc1_id)) ||
-         (alu_control_direct_issue && (alu0_dispatch_tag == alloc0_id)));
+         (alu_control_direct_issue && (alu0_dispatch_tag == alloc0_id)) ||
+         alu_pair_direct_issue);
     assign alu1_dispatch_direct_issue = alu1_dispatch_valid &&
         ((store_alu_direct_issue && (alu1_dispatch_tag == alloc1_id)) ||
-         (alu_control_direct_issue && (alu1_dispatch_tag == alloc0_id)));
+         (alu_control_direct_issue && (alu1_dispatch_tag == alloc0_id)) ||
+         alu_pair_direct_issue);
     assign alu0_dispatch_flush_kill = branch_mispredict &&
         alu0_dispatch_q.valid &&
         (alu0_dispatch_q.age > branch_age);
@@ -2560,6 +2573,27 @@ module compact_ooo_cpu #(
             issue1_uop = decode0;
             issue1_src1_now = alloc0_direct_src1.data;
             issue1_src2_now = alloc0_direct_src2.data;
+        end
+
+        if (alu_pair_direct_issue) begin
+            issue0_offer_valid = 1'b1;
+            issue0_offer_from_load = 1'b0;
+            issue0_offer_from_special = 1'b0;
+            issue0_offer_from_alu0 = 1'b0;
+            issue0_offer_from_alu1 = 1'b0;
+            issue0_id = alloc0_id;
+            issue0_uop = decode0;
+            issue0_src1_now = alloc0_direct_src1.data;
+            issue0_src2_now = alloc0_direct_src2.data;
+            issue0_writes = decode0.rd_we && (decode0.rd != 5'd0);
+            issue0_short_writes = issue0_writes;
+
+            issue1_valid = 1'b1;
+            issue1_id = alloc1_id;
+            issue1_age = alloc1_direct_issue_age;
+            issue1_uop = decode1;
+            issue1_src1_now = alloc1_direct_src1.data;
+            issue1_src2_now = alloc1_direct_src2.data;
         end
 
         // Queue ownership is the offer/accept handshake.  The issue1 path
