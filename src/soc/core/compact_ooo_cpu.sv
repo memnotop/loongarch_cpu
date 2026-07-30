@@ -2422,6 +2422,22 @@ module compact_ooo_cpu #(
         // consume either execution lane.
         special_issue_ready = mul_issue_fire;
 
+        if (alu_pair_direct_issue) begin
+            issue0_offer_valid = 1'b1;
+            issue0_id = alloc0_id;
+            issue0_uop = decode0;
+            issue0_src1_now = alloc0_direct_src1.data;
+            issue0_src2_now = alloc0_direct_src2.data;
+            issue0_writes = decode0.rd_we && (decode0.rd != 5'd0);
+            issue0_short_writes = issue0_writes;
+
+            issue1_valid = 1'b1;
+            issue1_id = alloc1_id;
+            issue1_age = alloc1_direct_issue_age;
+            issue1_uop = decode1;
+            issue1_src1_now = alloc1_direct_src1.data;
+            issue1_src2_now = alloc1_direct_src2.data;
+        end else begin
         if (!branch_mispredict && !branch_mispredict_now &&
             reserved_follow_valid && exec1_accept) begin
             issue1_valid = 1'b1;
@@ -2574,26 +2590,6 @@ module compact_ooo_cpu #(
             issue1_src1_now = alloc0_direct_src1.data;
             issue1_src2_now = alloc0_direct_src2.data;
         end
-
-        if (alu_pair_direct_issue) begin
-            issue0_offer_valid = 1'b1;
-            issue0_offer_from_load = 1'b0;
-            issue0_offer_from_special = 1'b0;
-            issue0_offer_from_alu0 = 1'b0;
-            issue0_offer_from_alu1 = 1'b0;
-            issue0_id = alloc0_id;
-            issue0_uop = decode0;
-            issue0_src1_now = alloc0_direct_src1.data;
-            issue0_src2_now = alloc0_direct_src2.data;
-            issue0_writes = decode0.rd_we && (decode0.rd != 5'd0);
-            issue0_short_writes = issue0_writes;
-
-            issue1_valid = 1'b1;
-            issue1_id = alloc1_id;
-            issue1_age = alloc1_direct_issue_age;
-            issue1_uop = decode1;
-            issue1_src1_now = alloc1_direct_src1.data;
-            issue1_src2_now = alloc1_direct_src2.data;
         end
 
         // Queue ownership is the offer/accept handshake.  The issue1 path
