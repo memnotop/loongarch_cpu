@@ -370,6 +370,13 @@ module compact_ooo_cpu #(
     source_t    alloc0_direct_src2;
     source_t    alloc1_direct_src1;
     source_t    alloc1_direct_src2;
+    // Direct ALU-pair issue deliberately excludes same-cycle wake buses.
+    // This keeps cache/EX completion tags off the allocation-to-EX path;
+    // such operands remain in the normal queue until the next cycle.
+    source_t    alloc0_pair_src1;
+    source_t    alloc0_pair_src2;
+    source_t    alloc1_pair_src1;
+    source_t    alloc1_pair_src2;
     rob_age_t   alloc0_direct_issue_age;
     rob_age_t   alloc1_direct_issue_age;
     logic       store_alu_direct_issue;
@@ -794,6 +801,43 @@ module compact_ooo_cpu #(
                 end
             end
             resolve_source = value;
+        end
+    endfunction
+
+    // Conservative source resolution for the allocation-pair fast path.
+    // Unlike resolve_source, this does not compare against current-cycle
+    // completion buses.  A producer already marked done in the ROB is safe;
+    // a producer waking on this edge is left for the issue queues.
+    function automatic source_t resolve_source_steady(
+        input logic use_source,
+        input logic [4:0] reg_index
+    );
+        source_t value;
+        rob_tag_t producer;
+        rob_index_t producer_index;
+        begin
+            value.ready = 1'b1;
+            value.tag = '0;
+            value.data = 32'b0;
+            producer = '0;
+            producer_index = '0;
+            if (use_source && (reg_index != 5'd0)) begin
+                if (rat_valid_q[reg_index]) begin
+                    producer = rat_tag_q[reg_index];
+                    producer_index = producer[ROB_INDEX_WIDTH-1:0];
+                    value.ready = 1'b0;
+                    value.tag = producer;
+                    if (rob_q[producer_index].valid &&
+                        (rob_q[producer_index].id == producer) &&
+                        rob_q[producer_index].done) begin
+                        value.ready = 1'b1;
+                        value.data = rob_q[producer_index].result;
+                    end
+                end else begin
+                    value.data = regs_q[reg_index];
+                end
+            end
+            resolve_source_steady = value;
         end
     endfunction
 
@@ -1610,17 +1654,27 @@ module compact_ooo_cpu #(
         alloc0_src2 = resolve_source(decode0_use_rk, decode0_rk);
         alloc1_src1 = resolve_source(decode1_use_rj, decode1_rj);
         alloc1_src2 = resolve_source(decode1_use_rk, decode1_rk);
+        alloc0_pair_src1 = resolve_source_steady(decode0_use_rj, decode0_rj);
+        alloc0_pair_src2 = resolve_source_steady(decode0_use_rk, decode0_rk);
+        alloc1_pair_src1 = resolve_source_steady(decode1_use_rj, decode1_rj);
+        alloc1_pair_src2 = resolve_source_steady(decode1_use_rk, decode1_rk);
 
         if (alloc0_fire && decode0.rd_we && (decode0.rd != 5'd0)) begin
             if (decode1.use_rj && (decode1.rj == decode0.rd)) begin
                 alloc1_src1.ready = 1'b0;
                 alloc1_src1.tag = alloc0_id;
                 alloc1_src1.data = 32'b0;
+                alloc1_pair_src1.ready = 1'b0;
+                alloc1_pair_src1.tag = alloc0_id;
+                alloc1_pair_src1.data = 32'b0;
             end
             if (decode1.use_rk && (decode1.rk == decode0.rd)) begin
                 alloc1_src2.ready = 1'b0;
                 alloc1_src2.tag = alloc0_id;
                 alloc1_src2.data = 32'b0;
+                alloc1_pair_src2.ready = 1'b0;
+                alloc1_pair_src2.tag = alloc0_id;
+                alloc1_pair_src2.data = 32'b0;
             end
         end
 
@@ -1734,8 +1788,8 @@ module compact_ooo_cpu #(
         !branch_mispredict && !branch_mispredict_now;
     assign alu_pair_direct_issue = (alloc_count == 2) &&
         (decode0.kind == OP_ALU) && (decode1.kind == OP_ALU) &&
-        alloc0_direct_src1.ready && alloc0_direct_src2.ready &&
-        alloc1_direct_src1.ready && alloc1_direct_src2.ready &&
+        alloc0_pair_src1.ready && alloc0_pair_src2.ready &&
+        alloc1_pair_src1.ready && alloc1_pair_src2.ready &&
         alu0_queue_empty && alu1_queue_empty &&
         load_queue_empty && special_queue_empty &&
         !load_prep_valid_q &&
@@ -2426,8 +2480,8 @@ module compact_ooo_cpu #(
             issue0_offer_valid = 1'b1;
             issue0_id = alloc0_id;
             issue0_uop = decode0;
-            issue0_src1_now = alloc0_direct_src1.data;
-            issue0_src2_now = alloc0_direct_src2.data;
+            issue0_src1_now = alloc0_pair_src1.data;
+            issue0_src2_now = alloc0_pair_src2.data;
             issue0_writes = decode0.rd_we && (decode0.rd != 5'd0);
             issue0_short_writes = issue0_writes;
 
@@ -2435,8 +2489,8 @@ module compact_ooo_cpu #(
             issue1_id = alloc1_id;
             issue1_age = alloc1_direct_issue_age;
             issue1_uop = decode1;
-            issue1_src1_now = alloc1_direct_src1.data;
-            issue1_src2_now = alloc1_direct_src2.data;
+            issue1_src1_now = alloc1_pair_src1.data;
+            issue1_src2_now = alloc1_pair_src2.data;
         end else begin
         if (!branch_mispredict && !branch_mispredict_now &&
             reserved_follow_valid && exec1_accept) begin
