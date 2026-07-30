@@ -142,13 +142,29 @@ module write_through_word_cache #(
     logic                         lookup_store_full_collision;
     logic                         lookup_update_collision;
 
-    assign lookup_index = lookup_addr_i[INDEX_BITS+1:2];
+    // Keep the full tag while folding address bit 16 into one raw-index bit.
+    // This only permutes direct-mapped rows, so every cache access path must
+    // use the same function and no false tag hit can be introduced.
+    function automatic logic [INDEX_BITS-1:0] cache_index(
+        input logic [31:0] addr
+    );
+        logic [INDEX_BITS-1:0] index_value;
+        begin
+            index_value = addr[INDEX_BITS+1:2];
+            if ((INDEX_BITS == 14) && addr[16]) begin
+                index_value = index_value ^ 14'h1000;
+            end
+            cache_index = index_value;
+        end
+    endfunction
+
+    assign lookup_index = cache_index(lookup_addr_i);
     assign lookup_tag = lookup_addr_i[22:INDEX_BITS+2];
-    assign fill_index = fill_addr_i[INDEX_BITS+1:2];
+    assign fill_index = cache_index(fill_addr_i);
     assign fill_tag = fill_addr_i[22:INDEX_BITS+2];
-    assign store_index = store_addr_i[INDEX_BITS+1:2];
+    assign store_index = cache_index(store_addr_i);
     assign store_tag = store_addr_i[22:INDEX_BITS+2];
-    assign invalidate_index = invalidate_addr_i[INDEX_BITS+1:2];
+    assign invalidate_index = cache_index(invalidate_addr_i);
     assign lookup_slot_advance = !lookup_valid_q || lookup_ready_i;
     assign lookup_accept = lookup_valid_i && lookup_slot_advance;
     assign ready_o = !clear_active_q;
@@ -214,7 +230,7 @@ module write_through_word_cache #(
             update_source = UPDATE_PENDING_FILL;
             update_valid = 1'b1;
             update_data_valid = 1'b1;
-            update_index = pending_fill_addr_q[INDEX_BITS+1:2];
+            update_index = cache_index(pending_fill_addr_q);
             update_entry = {
                 1'b1,
                 pending_fill_addr_q[22:INDEX_BITS+2]
