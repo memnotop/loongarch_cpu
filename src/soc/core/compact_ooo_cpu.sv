@@ -1794,7 +1794,7 @@ module compact_ooo_cpu #(
         load_queue_empty && special_queue_empty &&
         !load_prep_valid_q &&
         !alu0_dispatch_q.valid && !alu1_dispatch_q.valid &&
-        exec0_accept && exec1_accept &&
+        !exec0_valid_q &&
         !branch_mispredict && !branch_mispredict_now;
     assign alu0_dispatch_direct_issue = alu0_dispatch_valid &&
         ((store_alu_direct_issue && (alu0_dispatch_tag == alloc1_id)) ||
