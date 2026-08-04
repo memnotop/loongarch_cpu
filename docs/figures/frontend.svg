@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="720" viewBox="0 0 1360 720" role="img" aria-labelledby="title desc">
+  <title id="title">取指、预测与恢复结构</title>
+  <desc id="desc">PC 生成、BTB/PHT 预测、I-cache、Fetch FIFO、双路译码以及恢复控制的分层数据流。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#111"/>
+    </marker>
+    <style>
+      text{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#111}
+      .title{font-size:25px;font-weight:700}.section{font-size:19px;font-weight:700}.box-title{font-size:18px;font-weight:700}.body{font-size:15px}.small{font-size:13px}
+      .frame{fill:#fff;stroke:#111;stroke-width:2}.panel{fill:#fafafa;stroke:#111;stroke-width:1.6}.unit{fill:#ededed;stroke:#111;stroke-width:1.4}
+      .flow{fill:none;stroke:#111;stroke-width:2.2;marker-end:url(#arrow)}.control{fill:none;stroke:#111;stroke-width:1.7;stroke-dasharray:8 6;marker-end:url(#arrow)}
+      .label{fill:#111;stroke:#fff;stroke-width:6;paint-order:stroke}
+    </style>
+  </defs>
+
+  <rect x="20" y="20" width="1320" height="680" class="frame"/>
+  <text x="50" y="59" class="title">取指、预测与恢复</text>
+  <text x="50" y="87" class="small">预测元数据随 FIFO 项保存；I-cache 缺失和错误路径返回由 epoch 统一隔离。</text>
+
+  <text x="50" y="130" class="section">主数据流：每周期最多两条指令</text>
+  <!-- Main path: all connectors are horizontal and all labels sit in the gaps above them. -->
+  <rect x="50" y="154" width="180" height="94" class="unit"/>
+  <text x="140" y="192" text-anchor="middle" class="box-title">PC 生成</text>
+  <text x="140" y="220" text-anchor="middle" class="body">PC0 / PC1</text>
+  <rect x="292" y="154" width="204" height="94" class="unit"/>
+  <text x="394" y="192" text-anchor="middle" class="box-title">预测选择</text>
+  <text x="394" y="220" text-anchor="middle" class="body">顺序 PC / BTB target</text>
+  <rect x="558" y="154" width="218" height="94" class="unit"/>
+  <text x="667" y="192" text-anchor="middle" class="box-title">I-cache</text>
+  <text x="667" y="220" text-anchor="middle" class="body">32 行 x 64 bit · 单缺失</text>
+  <rect x="838" y="154" width="218" height="94" class="unit"/>
+  <text x="947" y="192" text-anchor="middle" class="box-title">Fetch FIFO</text>
+  <text x="947" y="220" text-anchor="middle" class="body">8 项 · 偶 / 奇 bank</text>
+  <rect x="1118" y="154" width="178" height="94" class="unit"/>
+  <text x="1207" y="192" text-anchor="middle" class="box-title">双路译码</text>
+  <text x="1207" y="220" text-anchor="middle" class="body">decoded-uop 边界</text>
+  <path d="M230 201H292M496 201H558M776 201H838M1056 201H1118" class="flow"/>
+  <text x="261" y="177" text-anchor="middle" class="small label">next PC</text>
+  <text x="527" y="177" text-anchor="middle" class="small label">lookup</text>
+  <text x="807" y="177" text-anchor="middle" class="small label">hit / fill</text>
+  <text x="1087" y="177" text-anchor="middle" class="small label">指令 + 元数据</text>
+
+  <!-- Predictor structures feed the selection box from a separate lower lane. -->
+  <rect x="50" y="310" width="446" height="182" class="frame"/>
+  <text x="72" y="342" class="section">分支预测表</text>
+  <rect x="72" y="366" width="192" height="94" class="panel"/>
+  <text x="168" y="402" text-anchor="middle" class="box-title">BTB</text>
+  <text x="168" y="427" text-anchor="middle" class="body">16 索引 · 双路</text>
+  <text x="168" y="449" text-anchor="middle" class="small">valid / tag / target</text>
+  <rect x="286" y="366" width="188" height="94" class="panel"/>
+  <text x="380" y="402" text-anchor="middle" class="box-title">PHT</text>
+  <text x="380" y="427" text-anchor="middle" class="body">64 x 2 bit</text>
+  <text x="380" y="449" text-anchor="middle" class="small">PC xor GHR[5:0]</text>
+  <path d="M140 248V286H60V350H168V366" class="flow"/>
+  <path d="M180 286H380V366" class="flow"/>
+  <text x="151" y="304" class="small label">PC index</text>
+  <text x="251" y="299" class="small label">history index</text>
+  <path d="M264 403H276V270H394V248" class="flow"/>
+  <text x="274" y="389" text-anchor="end" class="small label">target</text>
+  <path d="M474 426H520V270H394V248" class="flow"/>
+  <text x="492" y="413" class="small label">direction</text>
+
+  <!-- Recovery has a full-width lane below the data path; no feedback line crosses a unit. -->
+  <rect x="558" y="310" width="738" height="182" class="frame"/>
+  <text x="580" y="342" class="section">缓存与弹性边界</text>
+  <rect x="580" y="366" width="206" height="94" class="panel"/>
+  <text x="683" y="402" text-anchor="middle" class="box-title">I-cache 请求</text>
+  <text x="683" y="428" text-anchor="middle" class="body">地址、epoch、miss</text>
+  <text x="683" y="450" text-anchor="middle" class="small">旧 epoch 返回丢弃</text>
+  <rect x="810" y="366" width="206" height="94" class="panel"/>
+  <text x="913" y="402" text-anchor="middle" class="box-title">FIFO 边界</text>
+  <text x="913" y="428" text-anchor="middle" class="body">计数 / 读写指针</text>
+  <text x="913" y="450" text-anchor="middle" class="small">flush 只更新元数据</text>
+  <rect x="1040" y="366" width="234" height="94" class="panel"/>
+  <text x="1157" y="402" text-anchor="middle" class="box-title">译码边界</text>
+  <text x="1157" y="428" text-anchor="middle" class="body">完整 uop 才交给后端</text>
+  <text x="1157" y="450" text-anchor="middle" class="small">反压保持稳定</text>
+  <!-- Enter each lower unit through a blank strip below the panel heading. -->
+  <path d="M667 248V280H805V354H683V366" class="flow"/>
+  <path d="M947 248V280H1028V354H913V366" class="flow"/>
+  <path d="M1207 248V280H1280V354H1157V366" class="flow"/>
+  <text x="696" y="301" class="small label">lookup / return</text>
+  <text x="931" y="301" class="small label">enqueue</text>
+  <text x="1182" y="301" class="small label">decoded</text>
+
+  <rect x="280" y="558" width="800" height="82" class="frame"/>
+  <text x="680" y="591" text-anchor="middle" class="box-title">恢复与一致性控制</text>
+  <text x="680" y="617" text-anchor="middle" class="body">mispredict / CSR / DMW / CACOP → epoch 更新、FIFO 清空、lookup 取消、目标 PC 重启</text>
+  <path d="M1207 248V270H1318V520H1000V558" class="control"/>
+  <text x="1330" y="406" class="small label" transform="rotate(-90 1330 406)">执行结果与恢复原因</text>
+  <path d="M280 599H34V270H140V248" class="control"/>
+  <text x="44" y="529" class="small label" transform="rotate(-90 44 529)">重启 PC</text>
+  <path d="M540 599H520V285H805V354H683V366" class="control"/>
+  <text x="532" y="555" text-anchor="end" class="small label">取消旧请求</text>
+  <path d="M1080 599H1110V492" class="control"/>
+  <text x="1124" y="532" class="small label" transform="rotate(-90 1124 532)">flush</text>
+
+  <line x1="50" y1="668" x2="84" y2="668" class="flow"/>
+  <text x="96" y="673" class="small">实线：取指与预测数据流</text>
+  <line x1="300" y1="668" x2="334" y2="668" class="control"/>
+  <text x="346" y="673" class="small">虚线：执行结果触发的恢复控制</text>
+  <text x="780" y="673" class="small">第一路 taken 预测会屏蔽同组第二路；所有返回先检查 epoch。</text>
+</svg>

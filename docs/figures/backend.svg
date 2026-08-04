@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="820" viewBox="0 0 1360 820" role="img" aria-labelledby="title desc">
+  <title id="title">有限窗口乱序后端结构</title>
+  <desc id="desc">顺序分配、重排序缓冲区、类型化等待队列、执行资源、完成总线与精确恢复控制。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#111"/>
+    </marker>
+    <style>
+      text{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#111}
+      .title{font-size:25px;font-weight:700}.section{font-size:19px;font-weight:700}.box-title{font-size:18px;font-weight:700}.body{font-size:15px}.small{font-size:13px}
+      .frame{fill:#fff;stroke:#111;stroke-width:2}.panel{fill:#fafafa;stroke:#111;stroke-width:1.6}.unit{fill:#ededed;stroke:#111;stroke-width:1.4}
+      .flow{fill:none;stroke:#111;stroke-width:2.2;marker-end:url(#arrow)}.control{fill:none;stroke:#111;stroke-width:1.7;stroke-dasharray:8 6;marker-end:url(#arrow)}
+      .guide{fill:none;stroke:#111;stroke-width:1.2;stroke-dasharray:9 7}.label{fill:#111;stroke:#fff;stroke-width:6;paint-order:stroke}
+    </style>
+  </defs>
+
+  <rect x="20" y="20" width="1320" height="780" class="frame"/>
+  <text x="50" y="59" class="title">有限窗口乱序后端</text>
+  <text x="50" y="87" class="small">分配保持程序顺序，队列按类型局部选择，完成按精确 ROB tag 记账，退休端维持架构顺序。</text>
+
+  <!-- Ordered allocation and architectural state form a clean top lane. -->
+  <text x="50" y="128" class="section">顺序分配与架构状态</text>
+  <rect x="50" y="151" width="210" height="96" class="unit"/>
+  <text x="155" y="186" text-anchor="middle" class="box-title">顺序分配</text>
+  <text x="155" y="213" text-anchor="middle" class="body">最多 2 条 uop</text>
+  <text x="155" y="234" text-anchor="middle" class="small">源值 / producer tag</text>
+  <rect x="326" y="133" width="324" height="132" class="panel"/>
+  <text x="488" y="168" text-anchor="middle" class="box-title">ROB：16 项</text>
+  <text x="488" y="194" text-anchor="middle" class="body">tag = epoch + index</text>
+  <text x="488" y="219" text-anchor="middle" class="small">uop / rd / value / done / exception</text>
+  <text x="488" y="242" text-anchor="middle" class="small">头部顺序退休，最多两项</text>
+  <rect x="716" y="151" width="218" height="96" class="unit"/>
+  <text x="825" y="186" text-anchor="middle" class="box-title">Producer Map</text>
+  <text x="825" y="213" text-anchor="middle" class="body">32 项架构寄存器</text>
+  <text x="825" y="234" text-anchor="middle" class="small">valid + ROB tag</text>
+  <rect x="1000" y="151" width="296" height="96" class="unit"/>
+  <text x="1148" y="186" text-anchor="middle" class="box-title">架构寄存器文件</text>
+  <text x="1148" y="213" text-anchor="middle" class="body">退休写回</text>
+  <text x="1148" y="234" text-anchor="middle" class="small">无独立物理寄存器文件</text>
+  <path d="M260 199H326M650 199H716M934 199H1000" class="flow"/>
+  <text x="293" y="177" text-anchor="middle" class="small label">allocate</text>
+  <text x="683" y="177" text-anchor="middle" class="small label">tag map</text>
+  <text x="967" y="177" text-anchor="middle" class="small label">retire write</text>
+
+  <!-- Queue bank is deliberately grouped before the execution resources. -->
+  <rect x="50" y="310" width="500" height="352" class="frame"/>
+  <text x="72" y="344" class="section">类型化等待队列</text>
+  <text x="72" y="370" class="small">队列保存就绪值或精确生产者标签；各组内部按年龄选择。</text>
+  <rect x="72" y="397" width="210" height="74" class="unit"/>
+  <text x="177" y="427" text-anchor="middle" class="box-title">ALU bank 0</text>
+  <text x="177" y="452" text-anchor="middle" class="body">4 项 · oldest-ready</text>
+  <rect x="318" y="397" width="210" height="74" class="unit"/>
+  <text x="423" y="427" text-anchor="middle" class="box-title">ALU bank 1</text>
+  <text x="423" y="452" text-anchor="middle" class="body">4 项 · oldest-ready</text>
+  <rect x="72" y="490" width="210" height="74" class="unit"/>
+  <text x="177" y="520" text-anchor="middle" class="box-title">Load queue</text>
+  <text x="177" y="545" text-anchor="middle" class="body">4 项 · 地址预备</text>
+  <rect x="318" y="490" width="210" height="74" class="unit"/>
+  <text x="423" y="520" text-anchor="middle" class="box-title">Special queue</text>
+  <text x="423" y="545" text-anchor="middle" class="body">4 项 · branch / MUL / CSR</text>
+  <rect x="72" y="583" width="456" height="58" class="unit"/>
+  <text x="300" y="609" text-anchor="middle" class="box-title">Store-order queue：4 项</text>
+  <text x="300" y="630" text-anchor="middle" class="small">地址、数据、字节使能、目标 bank；退休后才进入 store buffer</text>
+
+  <rect x="600" y="310" width="352" height="352" class="frame"/>
+  <text x="622" y="344" class="section">局部选择与执行资源</text>
+  <rect x="622" y="397" width="150" height="74" class="unit"/>
+  <text x="697" y="427" text-anchor="middle" class="box-title">EX0</text>
+  <text x="697" y="452" text-anchor="middle" class="body">ALU / branch / LSU</text>
+  <rect x="780" y="397" width="150" height="74" class="unit"/>
+  <text x="855" y="427" text-anchor="middle" class="box-title">EX1</text>
+  <text x="855" y="452" text-anchor="middle" class="body">短整数 / follow</text>
+  <rect x="622" y="490" width="150" height="74" class="unit"/>
+  <text x="697" y="520" text-anchor="middle" class="box-title">三级 MUL</text>
+  <text x="697" y="545" text-anchor="middle" class="small">guard + result</text>
+  <rect x="780" y="490" width="150" height="74" class="unit"/>
+  <text x="855" y="520" text-anchor="middle" class="box-title">LSU / D-cache</text>
+  <text x="855" y="545" text-anchor="middle" class="small">load completion</text>
+  <rect x="622" y="583" width="308" height="58" class="unit"/>
+  <text x="776" y="609" text-anchor="middle" class="box-title">分支验证与恢复请求</text>
+  <text x="776" y="630" text-anchor="middle" class="small">taken / target / recover</text>
+  <path d="M550 434H622" class="flow"/>
+  <path d="M550 434H570V380H855V397" class="flow"/>
+  <path d="M550 527H622" class="flow"/>
+  <path d="M550 527H570V480H780V527" class="flow"/>
+  <path d="M550 612H622" class="flow"/>
+  <text x="575" y="414" text-anchor="middle" class="small label">oldest-ready</text>
+  <text x="575" y="509" text-anchor="middle" class="small label">address / special</text>
+  <text x="575" y="595" text-anchor="middle" class="small label">ordered store</text>
+
+  <rect x="1002" y="310" width="294" height="174" class="unit"/>
+  <text x="1149" y="344" text-anchor="middle" class="section">完成总线</text>
+  <text x="1149" y="373" text-anchor="middle" class="body">tag 精确匹配</text>
+  <text x="1149" y="399" text-anchor="middle" class="body">ROB done / value</text>
+  <text x="1149" y="425" text-anchor="middle" class="body">registered wake</text>
+  <path d="M930 434H1002" class="flow"/>
+  <text x="966" y="412" text-anchor="middle" class="small label">结果登记</text>
+
+  <!-- Completion and recovery lines use the outside margins, never crossing a box. -->
+  <path d="M1149 310V282H488V265" class="control"/>
+  <text x="815" y="274" text-anchor="middle" class="small label">完成 → ROB</text>
+  <path d="M1002 455H960V665H300V662" class="control"/>
+  <text x="780" y="654" text-anchor="middle" class="small label">局部 wake：只更新匹配 tag；dependency follow：结果直送 EX1</text>
+  <path d="M776 641V700H40V662H72" class="control"/>
+  <text x="805" y="690" class="small label">恢复：取消年轻队列项与错误路径 guard</text>
+
+  <line x1="50" y1="722" x2="84" y2="722" class="flow"/>
+  <text x="96" y="727" class="small">实线：分配、选择、执行和完成数据流</text>
+  <line x1="356" y1="722" x2="390" y2="722" class="control"/>
+  <text x="402" y="727" class="small">虚线：顺序退休、唤醒和恢复控制</text>
+  <text x="930" y="727" class="small">五组小队列限制选择与广播扇出。</text>
+</svg>

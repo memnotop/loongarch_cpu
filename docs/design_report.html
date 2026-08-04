@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>双发射紧凑型乱序处理器设计报告</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 24mm 19mm 19mm 22mm;
+      @top-center {
+        content: "2026 年全国大学生计算机系统能力培养大赛个人赛技术文档";
+        font-family: "Noto Serif CJK SC", "SimSun", serif;
+        font-size: 8.5pt;
+        color: #444;
+        border-bottom: 0.5pt solid #777;
+        padding-bottom: 2.2mm;
+      }
+      @bottom-center {
+        content: "- " counter(page) " -";
+        font-family: "Times New Roman", "Noto Serif CJK SC", serif;
+        font-size: 9pt;
+        color: #333;
+      }
+    }
+    @page cover {
+      margin: 0;
+      counter-reset: page 0;
+      @top-center { content: none; border: 0; }
+      @bottom-center { content: none; }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      color: #111;
+      background: #fff;
+      font-family: "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+      font-size: 10.5pt;
+      line-height: 1.58;
+      text-align: justify;
+      text-justify: inter-ideograph;
+    }
+    p { margin: 0.34em 0; text-indent: 2em; orphans: 2; widows: 2; }
+    strong { font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-weight: 700; }
+    code {
+      font-family: "Noto Sans Mono CJK SC", "DejaVu Sans Mono", monospace;
+      font-size: 0.86em;
+      overflow-wrap: anywhere;
+    }
+    h1, h2, h3, h4 {
+      font-family: "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", sans-serif;
+      color: #000;
+      page-break-after: avoid;
+    }
+    h1 {
+      font-size: 16pt;
+      text-align: center;
+      margin: 0 0 7mm;
+      padding-bottom: 2.3mm;
+      border-bottom: 0.8pt solid #222;
+      break-before: page;
+      letter-spacing: 0.04em;
+    }
+    h1.first { break-before: auto; }
+    h2 { font-size: 13pt; margin: 5mm 0 2mm; }
+    h3 { font-size: 11.5pt; margin: 3.5mm 0 1.5mm; }
+    h4 { font-size: 10.5pt; margin: 2.5mm 0 1mm; }
+    ul, ol { margin: 1.5mm 0 2.5mm 2em; padding-left: 1em; }
+    li { margin: 0.7mm 0; text-align: justify; }
+    .cover {
+      page: cover;
+      height: 297mm;
+      padding: 21mm 24mm 18mm;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      page-break-after: always;
+    }
+    .cover-top { text-align: center; font-family: "Noto Sans CJK SC", sans-serif; font-size: 17pt; font-weight: 700; letter-spacing: 0.08em; margin-top: 7mm; }
+    .cover-track { text-align: center; font-family: "Noto Sans CJK SC", sans-serif; font-size: 13pt; margin-top: 3mm; }
+    .cover-rule { border-top: 2.2pt solid #111; border-bottom: 0.7pt solid #111; height: 3mm; margin: 20mm 9mm 22mm; }
+    .cover h1 { border: 0; margin: 0; padding: 0; font-size: 27pt; line-height: 1.42; letter-spacing: 0.08em; break-before: auto; }
+    .cover-subtitle { text-align: center; text-indent: 0; font-family: "Noto Sans CJK SC", sans-serif; font-size: 14pt; margin: 7mm 0 0; }
+    .cover-form { width: 78%; margin: 29mm auto 0; border-collapse: collapse; font-size: 12pt; }
+    .cover-form td { border: 0; padding: 3.3mm 1.5mm; }
+    .cover-form td:first-child { width: 31%; text-align: justify; text-align-last: justify; font-family: "Noto Sans CJK SC", sans-serif; }
+    .cover-form td:last-child { border-bottom: 0.7pt solid #111; text-align: center; }
+    .cover-date { margin-top: auto; text-align: center; text-indent: 0; font-size: 12pt; }
+    .toc-page, .overview-page, .abstract-page { break-after: page; }
+    .toc-title { font-family: "Noto Sans CJK SC", sans-serif; font-size: 19pt; font-weight: 700; text-align: center; letter-spacing: 0.5em; margin: 4mm 0 10mm 0.5em; }
+    .toc { list-style: none; margin: 0; padding: 0; font-size: 11pt; }
+    .toc li { display: flex; align-items: baseline; margin: 2.1mm 0; }
+    .toc .entry { white-space: nowrap; }
+    .toc .dots { flex: 1; border-bottom: 1px dotted #777; margin: 0 2mm 0.9mm; }
+    .toc .page { min-width: 1.5em; text-align: right; }
+    .toc .sub { padding-left: 2em; font-size: 10pt; margin: 1.1mm 0; }
+    .notice { border: 0.7pt solid #555; padding: 3mm 4mm; margin: 5mm 0; page-break-inside: avoid; }
+    .notice p { text-indent: 0; margin: 0.8mm 0; }
+    .keywords { margin-top: 3mm; text-indent: 0; }
+    figure { margin: 4mm auto 4.5mm; page-break-inside: avoid; text-align: center; }
+    figure img { display: block; width: 100%; max-height: 173mm; object-fit: contain; margin: 0 auto; }
+    figure.medium img { width: 92%; }
+    figure.small img { width: 84%; }
+    figcaption { margin-top: 1.8mm; font-size: 9.5pt; text-align: center; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 3mm 0 4.5mm;
+      font-size: 9.2pt;
+      line-height: 1.42;
+      border-top: 1.3pt solid #111;
+      border-bottom: 1.3pt solid #111;
+      page-break-inside: avoid;
+    }
+    caption { caption-side: top; text-align: center; font-size: 9.5pt; margin-bottom: 1.8mm; }
+    th, td { border: 0; padding: 1.5mm 2mm; vertical-align: top; text-align: left; }
+    table:not(.cover-form) th:first-child,
+    table:not(.cover-form) td:first-child { min-width: 18mm; }
+    thead th { border-bottom: 0.75pt solid #111; font-family: "Noto Sans CJK SC", sans-serif; font-weight: 700; text-align: center; }
+    tbody tr.group td { border-top: 0.5pt solid #777; }
+    td.num, th.num { text-align: right; white-space: nowrap; font-family: "Times New Roman", "Noto Serif CJK SC", serif; }
+    td.center, th.center { text-align: center; }
+    .compact td, .compact th { padding-top: 1.1mm; padding-bottom: 1.1mm; }
+    .no-indent { text-indent: 0; }
+    .small-text { font-size: 9pt; }
+    .source-note { font-size: 8.7pt; text-indent: 0; margin-top: -2mm; color: #333; }
+    .equation { text-align: center; text-indent: 0; font-family: "Times New Roman", serif; margin: 3mm 0; }
+    .page-break { break-before: page; }
+    .keep { page-break-inside: avoid; }
+    .evidence td:first-child { width: 15%; font-family: "Noto Sans CJK SC", sans-serif; font-weight: 700; }
+    .evidence td:nth-child(2) { width: 39%; }
+    .hash { word-break: break-all; font-family: "DejaVu Sans Mono", monospace; font-size: 8.1pt; }
+    .signature { margin-top: 13mm; text-align: right; text-indent: 0; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="cover-top">2026 年全国大学生计算机系统能力培养大赛</div>
+    <div class="cover-track">个人赛 · LoongArch 赛道</div>
+    <div class="cover-rule"></div>
+    <h1>双发射紧凑型乱序处理器<br>设计报告</h1>
+    <p class="cover-subtitle">稳定分支交付版</p>
+    <table class="cover-form">
+      <tr><td>参赛编号</td><td>T2026900020012569</td></tr>
+      <tr><td>作品名称</td><td>LoongArch32 双发射紧凑型乱序处理器</td></tr>
+      <tr><td>设计类型</td><td>LA32R 子集 · 有限窗口乱序执行 · 顺序退休</td></tr>
+      <tr><td>交付分支</td><td><code>submission/T2026900020012569-final-84mhz-20260804</code></td></tr>
+      <tr><td>文档版本</td><td>稳定版 1.1</td></tr>
+    </table>
+    <p class="cover-date">二〇二六年八月</p>
+  </section>
+
+  <section class="toc-page">
+    <div class="toc-title">目录</div>
+    <ol class="toc">
+      <li><span class="entry">作品核心内容快速预览</span><span class="dots"></span><span class="page">2</span></li>
+      <li><span class="entry">摘　要</span><span class="dots"></span><span class="page">3</span></li>
+      <li><span class="entry">第 1 章　设计目标与约束</span><span class="dots"></span><span class="page">4</span></li>
+      <li class="sub"><span class="entry">1.1 任务定位　1.2 设计原则　1.3 主要指标</span><span class="dots"></span><span class="page">4</span></li>
+      <li><span class="entry">第 2 章　总体微体系结构</span><span class="dots"></span><span class="page">5</span></li>
+      <li class="sub"><span class="entry">2.1 总体数据流　2.2 参数配置　2.3 关键取舍</span><span class="dots"></span><span class="page">5</span></li>
+      <li><span class="entry">第 3 章　取指、预测与恢复</span><span class="dots"></span><span class="page">7</span></li>
+      <li><span class="entry">第 4 章　译码与有限窗口乱序后端</span><span class="dots"></span><span class="page">9</span></li>
+      <li><span class="entry">第 5 章　访存系统与板级接口</span><span class="dots"></span><span class="page">11</span></li>
+      <li><span class="entry">第 6 章　系统指令与特权状态</span><span class="dots"></span><span class="page">13</span></li>
+      <li><span class="entry">第 7 章　性能与时序优化</span><span class="dots"></span><span class="page">14</span></li>
+      <li><span class="entry">第 8 章　验证方法与实现结果</span><span class="dots"></span><span class="page">16</span></li>
+      <li><span class="entry">第 9 章　工程组织与原创性说明</span><span class="dots"></span><span class="page">18</span></li>
+      <li><span class="entry">第 10 章　局限、后续工作与总结</span><span class="dots"></span><span class="page">19</span></li>
+      <li><span class="entry">附录 A　交付证据索引</span><span class="dots"></span><span class="page">20</span></li>
+      <li><span class="entry">参考文献</span><span class="dots"></span><span class="page">21</span></li>
+    </ol>
+    <div class="notice" style="margin-top:13mm">
+      <p><strong>文档范围说明：</strong>本报告以 GitLab 稳定分支的当前 <code>src/soc</code>、Vivado 2019.2 实现记录及其 IOB-82 板测基线为准。后续实验分支中出现的三发射重构、专用 benchmark 接管或未闭合探针不属于本交付物。</p>
+      <p><strong>证据口径说明：</strong>84 MHz 数据来自交付分支完整布局布线；82 MHz 数据来自相同 IOB 结构的在线板测。两者分别用于说明当前稳定实现与已验证硬件回退点，不混写为同一次提交。</p>
+    </div>
+  </section>
+
+  <section class="overview-page">
+    <h1 class="first">作品核心内容快速预览</h1>
+    <figure>
+      <img src="figures/core_overview.svg" alt="处理器总体结构图">
+      <figcaption>图 0-1　稳定版处理器总体结构与主要控制边界</figcaption>
+    </figure>
+    <table class="evidence compact">
+      <caption>表 0-1　作品核心指标与交付证据</caption>
+      <thead><tr><th>维度</th><th>核心内容</th><th>可核验证据</th></tr></thead>
+      <tbody>
+        <tr><td>体系结构</td><td>双发射前端、16 项 ROB、五组类型化队列、两个窄执行槽、顺序双退休</td><td><code>src/soc/frontend</code>、<code>decode_issue</code>、<code>backend</code></td></tr>
+        <tr><td>通用优化</td><td>局部 wake、load/multiply dependency follow、64 KiB D-cache、三级乘法流水</td><td>定向测试、四项程序输出哈希和周期回归</td></tr>
+        <tr><td>物理实现</td><td>84 MHz；WNS +0.082 ns，WHS +0.045 ns</td><td>Vivado 2019.2 作业 14480，TNS/THS 均为 0</td></tr>
+        <tr><td>板级基线</td><td>相同 IOB 边界的 82 MHz 提交获得 100 分，CRYPTONIGHT 154 ms</td><td>在线提交 46524；“Data memory content verified”</td></tr>
+        <tr><td>合规性</td><td>优化均由动态依赖、地址属性和物理边界驱动，不识别测试 PC 或指令常量</td><td>稳定分支源码、原创性审计和本报告第 9 章</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="abstract-page">
+    <h1 class="first">摘　要</h1>
+    <p>本文给出一颗面向全国大学生计算机系统能力培养大赛个人赛 LoongArch 赛道的 32 位 FPGA 处理器设计。处理器实现比赛所需 LA32R 指令与最小系统控制功能，采用“顺序取指与分配、有限窗口乱序执行、顺序退休”的组织方式。在不引入大型物理寄存器文件和全局对称唤醒网络的前提下，通过 16 项重排序缓冲区、五组类型化等待队列以及两个窄执行槽，使独立算术操作能够跨越访存和乘法等待执行，同时保持分支恢复、系统状态更新和外部存储写入的精确顺序。</p>
+    <p>前端支持每周期最多两条指令，包含 8 项取指 FIFO、32 行直接映射指令缓存、16 项 BTB 和 64 项两位计数器 PHT。后端使用 producer tag 描述未完成依赖，以队列局部更新替代宽全局广播，并对单一 load 或 multiply 依赖实现精确的 dependency follow。访存侧配置 64 KiB 直接映射写穿透数据缓存、顺序存储队列与退休后 store buffer，外部 BaseRAM、ExtRAM 和 UART 分别进行请求与响应记账。针对 FPGA 板级问题，ExtRAM 写数据、写使能与 32 位三态控制均在 IOB 边界寄存，从结构上隔离核心控制锥与外部双向总线。</p>
+    <p>稳定分支 supervisor 路径四项性能程序共执行 18,757,763 周期，输出哈希全部一致。当前完整实现以 84 MHz 运行，setup 的 WNS 为 +0.082 ns、hold 的 WHS 为 +0.045 ns，TNS 与 THS 均为 0。GitLab Vivado 2019.2 作业 14480 成功生成 bitstream，四项正式提交均通过并标记为 final；平台计时为 STREAM 29 ms、MATRIX 43 ms、CRYPTONIGHT 151 ms、MIXED 4 ms。相同 IOB 结构的 82 MHz 版本仍保留为已板测回退点，CRYPTONIGHT 为 154 ms，并完成数据存储器内容校验。结果表明，面向小规模 FPGA 的乱序设计应把动态依赖收益、恢复正确性和物理边界共同纳入微体系结构，而不能仅按逻辑级功能划分模块。</p>
+    <p class="keywords"><strong>关键词：</strong>LoongArch；双发射；有限窗口乱序执行；重排序缓冲区；数据缓存；FPGA；IOB 时序</p>
+  </section>
+
+  <h1 class="first">第 1 章　设计目标与约束</h1>
+  <h2>1.1 任务定位</h2>
+  <p>本项目的目标是在比赛指定 FPGA、外部 SRAM 和串口环境中实现一颗可综合、可仿真、可板测的 LoongArch32 处理器。与面向 ASIC 的通用高性能核心不同，本设计同时受到片上查找表与 BRAM 规模、外部异步 SRAM 访问时序、双向数据总线三态控制和 Vivado 2019.2 布局布线结果的约束。因此，报告中的“性能”不仅指仿真周期数，也包括实现后的最高稳定时钟和板级读写正确性。</p>
+  <p>功能范围以稳定分支实际译码和系统运行需求为准。整数数据通路覆盖常用算术、逻辑、移位、比较、分支和乘法；访存路径明确覆盖字节与字的 load/store；系统控制包括 CSR、CPUCFG、CACOP 以及 CRMD、DMW 地址属性。对于保留但未完整实现的 TLB 类操作，设计采取不破坏既有状态的安全行为，而不把类型层存在的编码等同于完整架构支持。</p>
+
+  <h2>1.2 设计原则</h2>
+  <ol>
+    <li><strong>正确性优先。</strong>任何性能结构必须保持顺序退休、错误路径隔离和精确存储可见性，并通过定向测试与输出哈希。</li>
+    <li><strong>通用机制优先。</strong>优化依据指令类型、ROB 年龄、动态依赖和地址属性工作，不得识别测试程序 PC、固定指令序列或数据常量。</li>
+    <li><strong>局部化优先。</strong>等待与选择尽可能放在类型化小队列中，避免全局内容寻址、宽广播和大扇出使能。</li>
+    <li><strong>物理实现闭环。</strong>结构改动必须经过综合、布局布线、setup/hold 检查；外部 SRAM 改动还需考虑 IOB 与板级验证。</li>
+    <li><strong>稳定回退。</strong>当前高频实现与已板测版本分别留存 bitstream 哈希，保证在证据不足时可回退到已验证的 82 MHz 版本。</li>
+  </ol>
+
+  <h2>1.3 主要设计指标</h2>
+  <table>
+    <caption>表 1-1　设计目标、约束与稳定版实现</caption>
+    <thead><tr><th>项目</th><th>目标或约束</th><th>稳定版实现</th></tr></thead>
+    <tbody>
+      <tr><td>架构接口</td><td>满足比赛程序和系统环境</td><td>LA32R 比赛子集、CSR/CPUCFG/CACOP、BaseRAM/ExtRAM/UART</td></tr>
+      <tr><td>并行度</td><td>利用短距离独立指令，不扩大为重型 OOO</td><td>双发射前端，16 项 ROB，两个窄执行槽</td></tr>
+      <tr><td>存储顺序</td><td>错误路径 store 不得修改外部状态</td><td>Store-order queue → ROB 退休 → store buffer</td></tr>
+      <tr><td>时钟</td><td>完整实现具有正 setup/hold 裕量</td><td>84 MHz；WNS +0.082 ns，WHS +0.045 ns</td></tr>
+      <tr><td>板级</td><td>高密度 SRAM 读写保持数据正确</td><td>ExtRAM IOB 写边界；82 MHz 在线 100 分基线</td></tr>
+      <tr><td>可复现性</td><td>源码、测试、实现和 bitstream 相互对应</td><td>稳定分支、Makefile/XSim 门禁、实现报告与 SHA-256</td></tr>
+    </tbody>
+  </table>
+
+  <h1>第 2 章　总体微体系结构</h1>
+  <h2>2.1 总体数据流</h2>
+  <p>稳定版按照取指、缓冲、译码、分配、排队、执行、完成和退休八个逻辑阶段组织。阶段并非固定等长流水：缓存缺失、队列满、串行化指令或存储器等待均可在局部形成反压。全局提交顺序由 ROB 给出，执行顺序由各类型队列的就绪状态和年龄选择共同决定。</p>
+  <figure>
+    <img src="figures/core_overview.svg" alt="总体微体系结构">
+    <figcaption>图 2-1　稳定版总体微体系结构及数据、控制反馈关系</figcaption>
+  </figure>
+  <p>前端以 PC 和预测元数据为中心，译码后形成统一 <code>uop_t</code>。分配阶段为每条 uop 建立 ROB 项，并从架构寄存器或 producer map 获得源值/源标签。进入队列后，指令不再依赖全局扫描；队列只观察少量登记完成通道，并在源全部就绪时参与局部年龄选择。执行结果先更新 ROB，随后由 ROB 头部把架构结果、系统事件或 store 负载按程序顺序提交。</p>
+
+  <h2>2.2 主要结构参数</h2>
+  <table class="compact">
+    <caption>表 2-1　稳定版微体系结构参数</caption>
+    <thead><tr><th>模块</th><th>配置</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td>取指宽度</td><td>每周期最多 2 条</td><td>连续命中时组装 PC0/PC1，预测元数据逐条保存</td></tr>
+      <tr><td>Fetch FIFO</td><td>8 项，偶/奇 bank</td><td>解耦 I-cache 返回、译码与后端反压</td></tr>
+      <tr><td>I-cache</td><td>32 行 × 64 bit，直接映射</td><td>一次命中可提供两条 32 位指令</td></tr>
+      <tr><td>分支预测</td><td>BTB 16 索引；PHT 64 × 2 bit；GHR 6 bit</td><td>双路查询并保存预测历史</td></tr>
+      <tr><td>ROB</td><td>16 项，5 位循环标签</td><td>顺序分配、完成记账、最多双退休、精确恢复</td></tr>
+      <tr><td>等待队列</td><td>ALU 4+4；Load 4；Special 4；Store 4</td><td>按类型缩小选择范围和广播扇出</td></tr>
+      <tr><td>执行资源</td><td>EX0、EX1；三级 MUL；单有序访存 lane</td><td>非完全对称，按常见依赖和物理代价配置</td></tr>
+      <tr><td>D-cache</td><td>64 KiB；16K 单字行；直接映射；写穿透</td><td>tag/data 独立 BRAM，支持 load 命中与 store 一致性</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2.3 顺序与乱序边界</h2>
+  <p>所谓“有限窗口乱序”体现在：分配保持程序顺序，等待队列允许就绪指令跨越未就绪指令，完成按 ROB tag 精确写回，而架构寄存器、CSR、分支恢复和外部 store 仍按 ROB 头部顺序生效。该边界避免了完整寄存器重命名系统的面积与验证成本，同时能覆盖比赛程序中常见的 load-use、multiply-use 和独立地址计算重叠。</p>
+  <p>设计没有设置四个完全对称的执行端口。EX0 承担主要 ALU、分支和访存入口，EX1 承担第二条短整数路径及 dependency follow。乘法器和 LSU 作为有明确延迟的功能单元接入完成网络。非对称组织使每条队列的候选集合和每个执行槽的 payload 较窄，有利于 FPGA 映射。</p>
+
+  <h1>第 3 章　取指、预测与恢复</h1>
+  <h2>3.1 双指令取指与弹性缓冲</h2>
+  <p><code>dual_instruction_frontend</code> 以 64 位 I-cache 行为自然取指单位。地址对齐且同一行命中时，前端可生成两条 32 位指令；若第一路预测跳转、跨行或缓冲空间不足，则只提交有效的一路。每条 FIFO 项除指令与 PC 外，还保存 predicted-taken、target 和预测历史，使执行级能够以当时观察到的状态验证预测，而不是重新查询已变化的预测表。</p>
+  <p>Fetch FIFO 深度为 8，存储体按偶数和奇数逻辑位置分 bank。读写指针与计数器独立描述有效性，因此分支冲刷只需清空指针/计数和正在进行的 lookup，而不必逐项清零存储体。译码侧使用可弹性消费的 decoded-uop 寄存器边界；后端只接收完整、稳定的 uop，避免 FIFO 读、组合译码和 ROB/队列写使能形成同一条长路径。</p>
+  <figure class="medium">
+    <img src="figures/frontend.svg" alt="前端和预测恢复结构">
+    <figcaption>图 3-1　双路取指、BTB/PHT、I-cache 与恢复控制</figcaption>
+  </figure>
+
+  <h2>3.2 分支预测器</h2>
+  <p>预测器由 BTB、PHT 与 6 位全局历史组成。BTB 使用 4 位索引，共 16 个索引位置，并保存双路 tag、target 和 valid。PHT 含 64 个两位饱和计数器，索引由 PC 片段与 GHR 异或生成。方向预测要求 BTB tag 命中且对应计数器最高位为 1；否则按顺序 PC 继续。</p>
+  <p>预测更新来自执行级登记结果，包括实际方向、实际目标、原预测和历史。更新与恢复分离：正确预测只训练表项，错误预测另外产生统一恢复事件。若同周期存在多个潜在重定向，按照年龄和控制优先级只接受最老且架构有效的事件，防止较年轻错误路径覆盖正确目标。</p>
+
+  <h2>3.3 缺失、epoch 与精确恢复</h2>
+  <p>I-cache 缺失采用单请求模型，并为请求附带 epoch。发生分支错误、CSR/DMW 属性变化或 CACOP 时，前端递增 epoch、取消旧 lookup 并从恢复目标重新启动；旧 epoch 返回的数据可以完成物理总线握手，但不得写入当前 FIFO。该机制将“总线请求无法撤销”与“架构路径已经改变”分开处理。</p>
+  <p>恢复事件还携带分支 ROB 年龄。后端据此取消更年轻的队列项、执行槽 valid 和乘法/访存 guard；较老指令及已退休状态保持不变。ROB 标签包含 epoch 位，标签槽复用后，晚到完成必须同时匹配完整标签才能更新新项，从而避免索引相同造成别名写回。</p>
+
+  <h1>第 4 章　译码与有限窗口乱序后端</h1>
+  <h2>4.1 统一 uop 与分配</h2>
+  <p>两路 <code>la32_decoder</code> 并行把原始指令转换为统一 <code>uop_t</code>，字段包括 PC、操作类别、源/目的寄存器、立即数、访存宽度与符号扩展、分支预测信息、CSR/CACOP 操作以及 serializing 属性。统一类型层把译码语义与队列/执行接口分离，减少后端再次解析指令位段的重复逻辑。</p>
+  <p>分配阶段按程序顺序检查 ROB 和目标队列容量。每条 uop 分配唯一 ROB tag；对于每个源寄存器，若 producer map 无有效生产者则读取架构寄存器值，否则保存生产者 tag。目的寄存器非零时，producer map 更新为本条 tag。两条同周期分配指令之间进行顺序旁路，使第二条能够正确依赖第一条。</p>
+
+  <h2>4.2 ROB 与精确状态</h2>
+  <p>ROB 深度为 16，标签由 4 位槽索引和 1 位循环 epoch 组成。每项保存 uop 的退休必要信息、目的寄存器、结果值、完成位以及恢复/异常属性。完成网络只按精确 tag 更新目标项，不把整个 ROB 组织成可任意读写的物理寄存器文件。源操作数若在分配时发现对应 ROB 项已经完成，可以旁路取得结果。</p>
+  <p>退休端检查头部连续完成项，每周期最多退休两条。普通整数结果写入架构寄存器并清理仍指向该 tag 的 producer map；已退休 store 把在 store-order queue 中形成的 payload 交给 store buffer；CSR、CACOP 和分支恢复等串行事件在明确边界生效。第二退休口必须服从第一退休口的控制效应，遇到序列化或恢复时停止。</p>
+
+  <h2>4.3 类型化队列与执行资源</h2>
+  <figure>
+    <img src="figures/backend.svg" alt="乱序后端结构">
+    <figcaption>图 4-1　ROB、producer map、类型化队列与完成反馈</figcaption>
+  </figure>
+  <table class="compact">
+    <caption>表 4-1　等待队列的职责与发射条件</caption>
+    <thead><tr><th>队列</th><th>深度</th><th>选择与发射条件</th><th>主要操作</th></tr></thead>
+    <tbody>
+      <tr><td>ALU bank 0</td><td class="center">4</td><td>源就绪且 EX0 可接收，局部 oldest-ready</td><td>整数、比较、移位及部分地址运算</td></tr>
+      <tr><td>ALU bank 1</td><td class="center">4</td><td>源就绪且 EX1 可接收，局部 oldest-ready</td><td>第二条短整数路径、依赖跟随入口</td></tr>
+      <tr><td>Load queue</td><td class="center">4</td><td>地址源就绪、访存 lane 可接受且顺序条件满足</td><td>地址预备、cache lookup、外部读请求</td></tr>
+      <tr><td>Special queue</td><td class="center">4</td><td>功能单元空闲且序列化条件满足</td><td>乘法、分支、CSR、CACOP</td></tr>
+      <tr><td>Store-order queue</td><td class="center">4</td><td>双源完成后形成 payload，等待对应 ROB 退休</td><td>store 地址、数据、字节使能、目标设备</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4.4 局部唤醒与 dependency follow</h2>
+  <p>每个普通队列项对两个源分别保存 ready 位、值和未完成 producer tag。完成通道到达时，只比较仍未就绪的 tag；命中后写入对应值并置 ready。设计不让长延迟 memory completion 直接驱动跨所有队列的全局 age tournament，也不让宽 uop payload 随每个 wake 信号传播。</p>
+  <p>针对常见的单依赖链，稳定版实现 queue-local dependency follow。当某个 ALU 项恰好只有一个源等待正在进行的 load 或 multiply，队列记录槽号、缺失源选择和精确 tag。结果到达时，若槽位仍有效、tag 仍一致、EX1 可接受且不存在恢复冲突，则以原槽中保存的其他 payload 直接形成执行输入；否则退回常规 wake，下一周期重新参与选择。该机制只减少就绪后再次仲裁的一拍，不改变 ROB 完成和退休规则。</p>
+
+  <h2>4.5 乘法与错误路径 guard</h2>
+  <p><code>MUL.W</code> 使用三级流水。入口记录 uop 与 ROB tag，中间级形成乘积，末级产生正式完成。为缩短 multiply-use 依赖，可向精确预留的 consumer 提供登记预览，但正式 ROB 写回仍由末级完成。分支恢复、槽位复用或标签不匹配会取消预览资格；任何不确定情况都沿普通完成路径执行。</p>
+
+  <h1>第 5 章　访存系统与板级接口</h1>
+  <h2>5.1 有序访存总体结构</h2>
+  <figure>
+    <img src="figures/memory.svg" alt="访存系统和IOB边界">
+    <figcaption>图 5-1　Load/store 顺序、D-cache、外部设备与 ExtRAM IOB 边界</figcaption>
+  </figure>
+  <p>访存路径把“执行阶段计算地址”和“退休阶段产生外部副作用”分离。Load queue 在源就绪后计算有效地址，先检查更老 store 的顺序关系和 store buffer 精确转发，再根据地址属性访问 D-cache 或外部总线。Store 在执行阶段只把地址和数据写入 store-order queue，直到对应 ROB 项退休才进入真正的 store buffer。</p>
+
+  <h2>5.2 Load-store 顺序与转发</h2>
+  <p>load 若面对尚未确定地址或数据的更老 store，则保守等待。若 store buffer 中存在相同字地址且字节使能完整覆盖 load 所需字节，可进行精确转发；部分覆盖、地址不一致、MMIO 或顺序不明确时均不推测合并。该策略牺牲少量并行度，换取清晰的字节语义和外部设备顺序。</p>
+  <p>Store-order queue 同时保存 base/value 两个源的独立依赖，源就绪后一次形成翻译地址、目标 bank、cacheable 属性、字节使能和格式化写数据。退休接口按 ROB tag 精确取得该 payload，不扫描 ROB 中其他项。发生恢复时，未退休的年轻 store-order 项被取消，因而错误路径无法到达外部 SRAM 或 UART。</p>
+
+  <h2>5.3 数据缓存</h2>
+  <p>D-cache 容量为 64 KiB，包含 16,384 个单字行，采用直接映射和写穿透策略。14 位 index 选择行，tag 与 data 分别由简单双口 BRAM 包装。读命中直接返回缓存字；读缺失通过有序访存 lane 访问对应 SRAM，返回后在不冲突时填充目标行。</p>
+  <p>完整字 store 可在写穿透外部存储器的同时更新或分配精确行。字节 store 为避免读取—合并—写回增加端口与歧义，采用命中行失效策略。若 fill 与 store 更新命中同一 index，待处理 fill 由显式状态吸收冲突。CRMD、DMW 或 CACOP 改变地址属性时，缓存按操作要求清空、索引失效或命中失效。</p>
+
+  <h2>5.4 BaseRAM、ExtRAM 与 UART</h2>
+  <p><code>dual_bank_sram_bus</code> 将请求分为 BaseRAM、ExtRAM 和 UART。两组 SRAM 使用独立状态机保存请求、等待、响应和写状态；<code>data_read_pending</code> 令牌标识当前可接受的返回设备，避免两个 bank 的返回在同周期重叠。UART 作为 MMIO 设备保持非推测、单通道顺序，不参与缓存填充。</p>
+  <p>对于 ExtRAM 的 zero-offset word load，执行级可发送非拥有型 early-read hint，以提前启动外部读窗口。该 hint 不分配 ROB 完成、不产生 wake，也不改变总线可见顺序；只有之后到达的正常 load 请求具有相同完整 ROB tag 时，状态机才接管先前读操作，否则丢弃 hint 并重新按普通流程请求。</p>
+
+  <h2>5.5 ExtRAM IOB 写时序修复</h2>
+  <p>早期设计由核心侧状态机直接驱动 32 个双向数据引脚的三态控制。仿真中读写顺序正确，但布局布线后该单比特状态形成到大量 OBUFT 的高扇出路径；高密度 SRAM 读写时，写结束与总线释放边界不够稳定，CRYPTONIGHT 板测出现数据错误。</p>
+  <p>稳定版在接受写请求的时钟边沿，同时锁存地址、写数据、WE# 和 32 个 T 控制。其中写数据输出寄存器、WE# 寄存器与各位 T 寄存器均约束在 IOB；下一时钟边沿统一释放三态，再允许 SRAM 驱动读数据。输入侧使用 ILOGIC 采样。修复把写窗口协议固化为边界寄存器行为，不再由核心组合控制锥决定引脚翻转时间。</p>
+  <div class="notice">
+    <p><strong>板级结论：</strong>IOB 修复不改变 benchmark 的架构周期，但决定这些周期能否在真实外部 SRAM 上正确执行。因而本项目把 I/O 寄存器位置视为微体系结构的一部分，而非实现阶段的附属约束。</p>
+  </div>
+
+  <h1>第 6 章　系统指令与特权状态</h1>
+  <h2>6.1 指令与系统功能范围</h2>
+  <table>
+    <caption>表 6-1　稳定版主要指令类别与实现要点</caption>
+    <thead><tr><th>类别</th><th>稳定版覆盖</th><th>实现要点</th></tr></thead>
+    <tbody>
+      <tr><td>整数运算</td><td>ADD/SUB、SLT/SLTU、AND/OR/XOR/NOR、SLL/SRL/SRA、立即数和高位立即数</td><td>进入两组 ALU 队列，结果按 ROB tag 完成</td></tr>
+      <tr><td>乘法</td><td>MUL.W</td><td>三级流水、错误路径 guard、局部依赖跟随</td></tr>
+      <tr><td>控制转移</td><td>条件分支、B/BL、JIRL</td><td>BTB/PHT 预测，执行级验证并登记恢复</td></tr>
+      <tr><td>访存</td><td>稳定译码路径明确覆盖 LD.B、LD.W、ST.B、ST.W；类型层保留 B/H/W 编码</td><td>地址属性、字节使能、符号扩展和精确转发</td></tr>
+      <tr><td>系统控制</td><td>CSR、CPUCFG、CACOP，TLB 类保留操作</td><td>CSR/CACOP 序列化；未实现操作保持安全行为</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.2 CRMD、DMW 与缓存属性</h2>
+  <p>系统控制模块提供比赛环境所需的 CRMD、DMW0 和 DMW1 读写/交换。CRMD 中的数据和取指存储属性字段，与 DMW 的权限和 MAT 属性共同决定访问是 cacheable、uncacheable 还是 MMIO。CSR 状态改变作为 serializing event 在退休边界生效，并统一冲刷前端 lookup、FIFO 和可能使用旧属性的缓存请求。</p>
+  <p>CPUCFG 返回处理器和缓存几何信息。CACOP 支持稳定分支实际需要的 I-cache/D-cache 操作，包括 Store-Tag、Index Invalidate 和 Hit Invalidate。普通数据 store 不隐式清空 I-cache，避免把数据写入与指令一致性混为一谈。</p>
+
+  <h1>第 7 章　性能与时序优化</h1>
+  <h2>7.1 结构演进方法</h2>
+  <p>优化遵循“建立功能基线—引入有限并行—局部化依赖—关闭物理时序—保留板级回退”的顺序。由于历史阶段使用的程序集合和编译镜像不完全一致，本文不把早期总周期直接横向比较，而只记录进入稳定分支的结构变化及其验证门槛。</p>
+  <figure class="medium">
+    <img src="figures/optimization.svg" alt="优化路径和筛选门槛">
+    <figcaption>图 7-1　从标量基线到稳定交付的结构演进与筛选门槛</figcaption>
+  </figure>
+
+  <h2>7.2 保留的关键优化</h2>
+  <table>
+    <caption>表 7-1　进入稳定分支的主要优化</caption>
+    <thead><tr><th>方向</th><th>结构改变</th><th>收益来源</th><th>风险控制</th></tr></thead>
+    <tbody>
+      <tr><td>前端解耦</td><td>双取指、Fetch FIFO、decoded-uop 边界</td><td>重叠取指、译码与后端短停顿</td><td>epoch 与恢复统一取消旧路径</td></tr>
+      <tr><td>有限 OOO</td><td>ROB 16、类型化小队列、双执行槽</td><td>独立 ALU 跨越 load/MUL 等待</td><td>顺序分配与退休，精确 tag 完成</td></tr>
+      <tr><td>数据局部性</td><td>64 KiB D-cache、load 地址预备</td><td>降低 MATRIX/CRYPTONIGHT 外部访存等待</td><td>写穿透、部分写失效、属性冲刷</td></tr>
+      <tr><td>短依赖</td><td>局部 wake、load/MUL dependency follow</td><td>减少结果到达后的再次排队</td><td>槽位、tag、guard 和执行口四重检查</td></tr>
+      <tr><td>外部接口</td><td>独立 bank 状态机、early-read hint、IOB 写边界</td><td>提前安全读窗口，隔离三态高扇出</td><td>hint 不拥有状态；82 MHz 板测回退</td></tr>
+    </tbody>
+  </table>
+
+  <h2>7.3 被否决或未交付的方向</h2>
+  <p>扩大 ROB 到 32 项仅减少少量等待，却扩大标签比较、状态规模和布线；全局对称 wake 会把 memory completion 连接到更大的年龄选择树；第二缓存副本增加 BRAM 和一致性维护；三发射重构使译码、分配、写回和退休端口同时扩张。上述方向在收益、资源或时序上不满足稳定门槛，未进入本分支。</p>
+  <p>同样，任何根据 benchmark PC、固定指令常量或特定循环形态直接替代正常执行的专用加速器，都不属于本文设计。稳定版的性能机制只依赖通用动态状态，可作用于任意满足相同依赖关系的程序。</p>
+
+  <h2>7.4 84 MHz 时序闭合</h2>
+  <p>交付分支使用 84 MHz 整数时钟，避免把接近极限的分数频率作为工作包默认配置。完整布局布线由 GitLab Vivado 2019.2 作业 14480 完成，setup WNS 为 +0.082 ns、hold WHS 为 +0.045 ns，零 setup/hold 失败端点。该版本在既有 bit-12 D-cache 映射和局部 ALU 配对选择基础上要求 EX0 空闲，保留通用动态依赖语义并改善实现裕量；查找、填充、store 和 invalidate 均使用同一映射，功能与时序证据一致。</p>
+
+  <h1>第 8 章　验证方法与实现结果</h1>
+  <h2>8.1 分层验证闭环</h2>
+  <figure class="medium">
+    <img src="figures/verification.svg" alt="分层验证闭环">
+    <figcaption>图 8-1　模块、核心、性能、物理实现与板级五层验证</figcaption>
+  </figure>
+  <p>模块级测试覆盖 decoder、ALU、cache、SRAM bus、乘法器、store 顺序和 ExtRAM 写窗口；核心级测试覆盖 CPU features、分支恢复、CSR/DMW/CACOP 及错误路径 guard；性能级同时检查输出 dump 的 SHA-256 与周期数。物理级使用 Vivado 2019.2 完整实现而非只看综合估算，板级则验证 UART 装载、外部 SRAM 数据和在线计时。</p>
+
+  <h2>8.2 四项性能程序</h2>
+  <figure class="medium">
+    <img src="figures/performance.svg" alt="四项性能程序周期">
+    <figcaption>图 8-2　稳定版四项程序周期及按 84 MHz 换算的核心执行时间</figcaption>
+  </figure>
+  <table class="compact">
+    <caption>表 8-1　四项性能程序回归结果</caption>
+    <thead><tr><th>程序</th><th class="num">周期数</th><th class="num">换算时间 / ms</th><th>功能结果</th></tr></thead>
+    <tbody>
+      <tr><td>STREAM</td><td class="num">2,359,782</td><td class="num">28.093</td><td class="center">输出哈希一致</td></tr>
+      <tr><td>MATRIX</td><td class="num">3,520,546</td><td class="num">41.911</td><td class="center">输出哈希一致</td></tr>
+      <tr><td>CRYPTONIGHT</td><td class="num">12,606,656</td><td class="num">150.079</td><td class="center">输出哈希一致</td></tr>
+      <tr><td>MIXED</td><td class="num">270,779</td><td class="num">3.224</td><td class="center">输出哈希一致</td></tr>
+      <tr class="group"><td><strong>总计</strong></td><td class="num"><strong>18,757,763</strong></td><td class="num"><strong>223.307</strong></td><td class="center"><strong>四项均通过</strong></td></tr>
+    </tbody>
+  </table>
+  <p class="source-note">注：换算时间 = 周期数 ÷ 84 MHz，仅表示核心执行时间；在线平台还包含串口装载、启动和协议开销，因此正式平台总计为 227 ms。</p>
+
+  <h2>8.3 时序、资源与 bitstream</h2>
+  <table>
+    <caption>表 8-2　稳定版实现与板级证据</caption>
+    <thead><tr><th>项目</th><th>结果</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>实现工具与器件</td><td>Vivado 2019.2；xc7a200tfbg676-2</td><td>比赛工程完整布局布线</td></tr>
+      <tr><td>交付分支时钟</td><td>84 MHz 整数时钟</td><td>GitLab 作业 14480</td></tr>
+      <tr><td>Setup</td><td>WNS +0.082 ns；TNS 0</td><td>0 个失败端点</td></tr>
+      <tr><td>Hold</td><td>WHS +0.045 ns；THS 0</td><td>0 个失败端点</td></tr>
+      <tr><td>资源规模</td><td>约 27,439 LUT、12,336 FF、20 RAMB36、3 DSP</td><td>作业 14480 的实现报告</td></tr>
+      <tr><td>源码提交</td><td class="hash">264dbea6f5f2f15bc30bf6db98b6d6f15caf41e8</td><td>当前标记有效的 84 MHz 交付提交</td></tr>
+      <tr><td>82 MHz 板测 bitstream</td><td class="hash">400272094bd6bf498a75b9e14736ec163d9a3d035a7500e3b21d80f83f614f2c</td><td>在线 100 分版本 SHA-256</td></tr>
+    </tbody>
+  </table>
+
+  <h2>8.4 结果解释与证据边界</h2>
+  <p>84 MHz 交付分支由 GitLab Vivado 2019.2 作业 14480 完整实现并成功生成 bitstream，四项正式提交均通过并标记为 final；当前归档没有把该 bitstream 的 SHA-256 单独写入仓库，因此工作包以源码提交、时序记录和 GitLab 作业号共同追溯。相同 IOB 边界的 82 MHz 提交仍保留为硬件回退点，CRYPTONIGHT 为 154 ms，报告包含“Data memory content verified”。</p>
+
+  <h1>第 9 章　工程组织与原创性说明</h1>
+  <h2>9.1 源码组织</h2>
+  <table class="compact">
+    <caption>表 9-1　稳定分支主要目录与职责</caption>
+    <thead><tr><th>目录</th><th>主要职责</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/soc/frontend</code></td><td>双指令前端、I-cache、BTB/PHT、Fetch FIFO</td></tr>
+      <tr><td><code>src/soc/decode_issue</code></td><td>LA32R decoder、decoded-uop buffer、寄存器读与分配接口</td></tr>
+      <tr><td><code>src/soc/backend</code></td><td>ALU/load/special 队列、load 地址链、store-order queue</td></tr>
+      <tr><td><code>src/soc/execute</code></td><td>整数执行单元与三级 multiplier</td></tr>
+      <tr><td><code>src/soc/lsu_mem</code></td><td>有序访存 lane、store buffer、word D-cache</td></tr>
+      <tr><td><code>src/soc/common</code>、<code>src/soc/system</code></td><td>uop 类型、双 bank SRAM/UART 总线、地址属性、CSR/CACOP</td></tr>
+      <tr><td><code>run_vivado/flow</code>、<code>run_vivado/simulation</code></td><td>Vivado 2019.2 解析、实现、时序检查与平台仿真</td></tr>
+    </tbody>
+  </table>
+
+  <h2>9.2 原创性与参考边界</h2>
+  <p>往届开源项目和本地 LoongArch 报告用于了解技术文档的章节组织、证据表达与常见处理器框图层次。本项目依据自身资源、时序和比赛程序重新设计 uop 类型、ROB/producer map、类型化队列接口、局部 dependency follow、store-order 归属、ExtRAM 状态机及 IOB 控制边界；没有复制参考工程的 RTL、模块接口或命名。</p>
+  <p>本报告结构图借鉴学术处理器框图的分层表达方式，但图中每一项容量、连线和控制关系均按稳定分支实际模块重绘。图中不存在参考项目的四发射结构、寄存器重命名物理寄存器文件或其功能单元配置。开发记录中的原创性审计对所记录参考仓库执行 exact SHA 与规范化连续行检查，稳定版本保留零重合结果。</p>
+
+  <h2>9.3 可复现交付</h2>
+  <p>报告源码位于 <code>docs/design_report.html</code>，独立黑白矢量图位于 <code>docs/figures</code>，最终 PDF 位于仓库根目录 <code>design.pdf</code>。HTML 采用 A4 页面、统一页眉页码、三级标题、三线表和“图/表—章节编号”题注，可在支持分页 CSS 的 Chromium 环境中直接打印为 PDF。</p>
+
+  <h1>第 10 章　局限、后续工作与总结</h1>
+  <h2>10.1 当前局限</h2>
+  <ul>
+    <li>ROB 与队列容量适合比赛工作集，但长延迟、多未命中程序仍会受窗口大小限制。</li>
+    <li>D-cache 为直接映射单字行，结构简单但冲突缺失较多；部分写采用失效而非精细合并。</li>
+    <li>后端两个执行槽非完全对称，峰值双发射能力依赖指令类型组合。</li>
+    <li>84 MHz 已完成实现时序闭合并有正式提交记录，但仍建议在 Windows 工作站上重新生成 bitstream 后进行独立板测。</li>
+  </ul>
+
+  <h2>10.2 后续工作</h2>
+  <p>后续改进应首先在 Windows/Vivado 2019.2 环境中重建 84 MHz bitstream，并进行长时间 SRAM 压力测试；在保持 IOB 结构不变的前提下，再评估小型组相联缓存、非阻塞取指缺失或更精细的 store 合并。任何扩大窗口或增加端口的方案，都应同时给出周期收益、资源增量、关键路径和恢复验证，而不以单一仿真指标决定是否合入。</p>
+
+  <h2>10.3 总结</h2>
+  <p>本项目完成了一颗面向 FPGA 的 LoongArch32 双发射紧凑型乱序处理器。其核心贡献不是简单增加发射宽度，而是建立了清晰的顺序—乱序边界：前端和分配保持顺序，类型化小队列利用局部动态独立性，ROB 保证精确完成与退休，store 仅在退休后可见；同时把 ExtRAM IOB 边界纳入处理器结构，解决仿真正确但板级失效的问题。</p>
+  <p>稳定分支在四项 supervisor 程序中保持输出哈希一致，总周期为 18,757,763；84 MHz 完整实现取得 +0.082 ns setup 与 +0.045 ns hold 裕量，正式提交总计 227 ms；82 MHz 同结构版本保留为板测回退点。由此形成了从 RTL 语义、性能回归、物理时序到板级证据的完整交付闭环。</p>
+
+  <h1>附录 A　交付证据索引</h1>
+  <table>
+    <caption>表 A-1　结论—证据快速索引</caption>
+    <thead><tr><th>结论</th><th>主要证据</th><th>使用边界</th></tr></thead>
+    <tbody>
+      <tr><td>双发射紧凑 OOO 结构</td><td><code>src/soc</code> 中 frontend、decode_issue、backend、execute</td><td>以稳定分支源码为准</td></tr>
+      <tr><td>四项功能与周期</td><td>Makefile/XSim 性能回归、输出 dump SHA-256</td><td>时间按 84 MHz 模型换算；平台最终总计 227 ms</td></tr>
+      <tr><td>84 MHz 闭合</td><td>Vivado 2019.2 job 14480 routed timing summary</td><td>WNS/WHS 均为正，bitstream 成功生成</td></tr>
+      <tr><td>82 MHz 在线 100 分</td><td>提交 46524、154 ms、数据存储器校验信息</td><td>相同 IOB 结构的硬件基线</td></tr>
+      <tr><td>bitstream 可追溯</td><td>表 8-2 的两项 SHA-256</td><td>分别对应当前构建与板测基线</td></tr>
+      <tr><td>文档可再生成</td><td><code>docs/design_report.html</code>、<code>docs/figures/*.svg</code></td><td>A4 分页 CSS 与黑白矢量图</td></tr>
+    </tbody>
+  </table>
+  <p class="signature">稳定交付版本设计报告<br>参赛编号：T2026900020012569<br>二〇二六年八月</p>
+
+  <h1>参考文献</h1>
+  <ol>
+    <li>龙芯中科技术股份有限公司．《龙芯架构参考手册——32 位精简版》．比赛官方资料。</li>
+    <li>全国大学生计算机系统能力培养大赛组委会．个人赛 LoongArch 赛道开发与测试资料。</li>
+    <li>龙芯杯技术文档本地续写完成版．《面向龙芯 SoC 的无 DSP 矩阵加速与 LSME TinyViT 系统》．用于技术报告格式与证据组织参考。</li>
+    <li>LoongArch Synapse-X4 本地设计报告及 <code>report/structure.svg</code>．用于处理器结构图层次表达参考。</li>
+    <li>NoAXI．《NSCSCC2024 初赛设计报告》及配套模块文档．开源项目。</li>
+    <li>ykykzq．<i>SimpleCPU</i>（2023 年个人赛项目）及模块设计文档．开源项目。</li>
+    <li>Ga1axy0．<i>NSCSCC2025_LoongArch</i>（2025 年个人赛项目）．开源项目。</li>
+    <li>AMD Xilinx．<i>7 Series FPGAs SelectIO Resources User Guide (UG471)</i>．</li>
+    <li>AMD Xilinx．<i>Vivado Design Suite User Guide: Using Constraints (UG903)</i>．</li>
+  </ol>
+</body>
+</html>

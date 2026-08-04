@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="title desc">
+  <title id="title">处理器总体微体系结构</title>
+  <desc id="desc">顺序前端与分配、有限窗口乱序后端、访存接口以及完成和恢复控制的结构图。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#111"/>
+    </marker>
+    <style>
+      text{font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#111}
+      .title{font-size:24px;font-weight:700}.section{font-size:19px;font-weight:700}.box-title{font-size:18px;font-weight:700}.body{font-size:15px}.small{font-size:13px}
+      .frame{fill:#fff;stroke:#111;stroke-width:2}.panel{fill:#fafafa;stroke:#111;stroke-width:1.6}.unit{fill:#ededed;stroke:#111;stroke-width:1.4}
+      .flow{fill:none;stroke:#111;stroke-width:2.2;marker-end:url(#arrow)}.control{fill:none;stroke:#111;stroke-width:1.7;stroke-dasharray:8 6;marker-end:url(#arrow)}
+      .guide{fill:none;stroke:#111;stroke-width:1.2;stroke-dasharray:9 7}.label{fill:#111;stroke:#fff;stroke-width:6;paint-order:stroke}
+    </style>
+  </defs>
+
+  <rect x="20" y="20" width="1240" height="720" class="frame"/>
+  <text x="48" y="56" class="title">双发射紧凑型乱序处理器：总体结构</text>
+  <text x="48" y="84" class="small">顺序取指、译码与分配；有限窗口内乱序执行；ROB 统一完成记账并按程序顺序退休。</text>
+  <line x1="665" y1="102" x2="665" y2="700" class="guide"/>
+  <text x="48" y="118" class="section">顺序前端与分配域</text>
+  <text x="700" y="118" class="section">有限窗口乱序执行域</text>
+
+  <!-- The front-end path is a single, horizontal data-flow lane. -->
+  <rect x="48" y="145" width="142" height="78" class="unit"/>
+  <text x="119" y="177" text-anchor="middle" class="box-title">取指</text>
+  <text x="119" y="202" text-anchor="middle" class="small">BTB / PHT / I-cache</text>
+  <rect x="232" y="145" width="142" height="78" class="unit"/>
+  <text x="303" y="177" text-anchor="middle" class="box-title">缓冲</text>
+  <text x="303" y="202" text-anchor="middle" class="small">Fetch FIFO 8</text>
+  <rect x="416" y="145" width="142" height="78" class="unit"/>
+  <text x="487" y="177" text-anchor="middle" class="box-title">译码</text>
+  <text x="487" y="202" text-anchor="middle" class="small">Decoder x 2</text>
+  <rect x="576" y="145" width="64" height="78" class="unit"/>
+  <text x="608" y="177" text-anchor="middle" class="body">分配</text>
+  <text x="608" y="201" text-anchor="middle" class="small">&lt;=2</text>
+  <path d="M190 184H232M374 184H416M558 184H576" class="flow"/>
+  <text x="211" y="163" text-anchor="middle" class="small label">PC / 指令</text>
+  <text x="395" y="163" text-anchor="middle" class="small label">双 uop</text>
+  <text x="567" y="163" text-anchor="middle" class="small label">decoded</text>
+
+  <rect x="710" y="145" width="502" height="94" class="panel"/>
+  <text x="730" y="178" class="box-title">ROB：16 项循环标签</text>
+  <text x="730" y="205" class="body">顺序分配 · 完成记账 · 最多双退休 · 精确恢复</text>
+  <path d="M640 184H710" class="flow"/>
+  <text x="676" y="163" text-anchor="middle" class="small label">ROB tag</text>
+
+  <!-- Attribute and recovery controls occupy their own row. -->
+  <rect x="48" y="282" width="592" height="145" class="frame"/>
+  <text x="68" y="313" class="section">前端控制与地址属性</text>
+  <rect x="68" y="335" width="168" height="64" class="unit"/>
+  <text x="152" y="362" text-anchor="middle" class="body">预测恢复</text>
+  <text x="152" y="384" text-anchor="middle" class="small">epoch / flush / restart</text>
+  <rect x="258" y="335" width="168" height="64" class="unit"/>
+  <text x="342" y="362" text-anchor="middle" class="body">CSR / DMW</text>
+  <text x="342" y="384" text-anchor="middle" class="small">CRMD / DMW0 / DMW1</text>
+  <rect x="448" y="335" width="168" height="64" class="unit"/>
+  <text x="532" y="362" text-anchor="middle" class="body">缓存控制</text>
+  <text x="532" y="384" text-anchor="middle" class="small">CPUCFG / CACOP</text>
+
+  <rect x="710" y="282" width="502" height="180" class="frame"/>
+  <text x="730" y="313" class="section">类型化等待队列</text>
+  <rect x="730" y="335" width="222" height="44" class="unit"/>
+  <text x="841" y="363" text-anchor="middle" class="body">ALU bank 0：4</text>
+  <rect x="970" y="335" width="222" height="44" class="unit"/>
+  <text x="1081" y="363" text-anchor="middle" class="body">ALU bank 1：4</text>
+  <rect x="730" y="397" width="138" height="42" class="unit"/>
+  <text x="799" y="424" text-anchor="middle" class="body">Load：4</text>
+  <rect x="892" y="397" width="138" height="42" class="unit"/>
+  <text x="961" y="424" text-anchor="middle" class="body">Special：4</text>
+  <rect x="1054" y="397" width="138" height="42" class="unit"/>
+  <text x="1123" y="424" text-anchor="middle" class="body">Store：4</text>
+  <path d="M961 239V282" class="flow"/>
+  <text x="982" y="267" class="small label">分配后入队</text>
+
+  <!-- Memory remains an independent, ordered lane. -->
+  <rect x="48" y="492" width="592" height="136" class="frame"/>
+  <text x="68" y="523" class="section">访存与外部接口</text>
+  <rect x="68" y="546" width="142" height="48" class="unit"/>
+  <text x="139" y="576" text-anchor="middle" class="body">D-cache 64 KiB</text>
+  <rect x="230" y="546" width="128" height="48" class="unit"/>
+  <text x="294" y="576" text-anchor="middle" class="body">Store buffer</text>
+  <rect x="378" y="546" width="82" height="48" class="unit"/>
+  <text x="419" y="576" text-anchor="middle" class="body">BaseRAM</text>
+  <rect x="480" y="546" width="82" height="48" class="unit"/>
+  <text x="521" y="576" text-anchor="middle" class="body">ExtRAM</text>
+  <rect x="582" y="546" width="42" height="48" class="unit"/>
+  <text x="603" y="576" text-anchor="middle" class="small">UART</text>
+  <path d="M210 570H230M358 570H378M460 570H480M562 570H582" class="flow"/>
+  <text x="220" y="548" text-anchor="middle" class="small label">退休 store</text>
+  <text x="368" y="548" text-anchor="middle" class="small label">读 / 写</text>
+
+  <rect x="710" y="512" width="502" height="116" class="frame"/>
+  <text x="730" y="543" class="section">执行、完成与退休</text>
+  <rect x="730" y="564" width="98" height="43" class="unit"/>
+  <text x="779" y="592" text-anchor="middle" class="body">EX0</text>
+  <rect x="844" y="564" width="98" height="43" class="unit"/>
+  <text x="893" y="592" text-anchor="middle" class="body">EX1</text>
+  <rect x="958" y="564" width="98" height="43" class="unit"/>
+  <text x="1007" y="592" text-anchor="middle" class="body">MUL x3</text>
+  <rect x="1072" y="564" width="120" height="43" class="unit"/>
+  <text x="1132" y="592" text-anchor="middle" class="body">LSU / WB</text>
+  <path d="M951 462V512" class="flow"/>
+  <text x="973" y="494" class="small label">就绪发射</text>
+  <path d="M640 570H710" class="flow"/>
+  <text x="675" y="548" text-anchor="middle" class="small label">有序访存</text>
+
+  <!-- Feedback paths are routed in the whitespace beside the domains. -->
+  <path d="M1132 564V480H1234V220H1212" class="control"/>
+  <text x="1244" y="390" class="small label" transform="rotate(-90 1244 390)">完成回写</text>
+  <path d="M779 607V665H682V385H640" class="control"/>
+  <text x="686" y="684" text-anchor="middle" class="small label">局部 wake / dependency follow</text>
+  <path d="M730 608H682V385H640" class="control"/>
+  <text x="607" y="469" text-anchor="end" class="small label">恢复与属性更新</text>
+
+  <line x1="48" y1="678" x2="80" y2="678" class="flow"/>
+  <text x="91" y="683" class="small">实线：主要数据流</text>
+  <line x1="245" y1="678" x2="277" y2="678" class="control"/>
+  <text x="288" y="683" class="small">虚线：完成、恢复或控制反馈</text>
+  <text x="48" y="716" class="small">参数对应稳定交付分支的实际实现；队列就绪后可越过未就绪指令执行，外部 store 只在退休后可见。</text>
+</svg>
