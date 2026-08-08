@@ -154,6 +154,27 @@ module la32_decoder (
                 uop_o.use_rj = 1'b1;
                 uop_o.use_rk = 1'b1;
             end
+            (op_31_15 == 17'h0002e): begin  // sll.w rd, rj, rk
+                uop_o.kind = OP_ALU;
+                uop_o.alu = ALU_SLL;
+                uop_o.rd_we = 1'b1;
+                uop_o.use_rj = 1'b1;
+                uop_o.use_rk = 1'b1;
+            end
+            (op_31_15 == 17'h0002f): begin  // srl.w rd, rj, rk
+                uop_o.kind = OP_ALU;
+                uop_o.alu = ALU_SRL;
+                uop_o.rd_we = 1'b1;
+                uop_o.use_rj = 1'b1;
+                uop_o.use_rk = 1'b1;
+            end
+            (op_31_15 == 17'h00030): begin  // sra.w rd, rj, rk
+                uop_o.kind = OP_ALU;
+                uop_o.alu = ALU_SRA;
+                uop_o.rd_we = 1'b1;
+                uop_o.use_rj = 1'b1;
+                uop_o.use_rk = 1'b1;
+            end
             (op_31_15 == 17'h00038): begin
                 uop_o.kind = OP_MUL;
                 uop_o.rd_we = 1'b1;
