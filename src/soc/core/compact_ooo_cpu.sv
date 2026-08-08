@@ -561,7 +561,7 @@ module compact_ooo_cpu #(
     logic       exec1_done_valid;
     // EX0 wakes several distributed queues in the same cycle. Bound the
     // physical fanout so synthesis may place local copies of the result cone.
-    (* max_fanout = 20 *) logic [31:0] exec0_result;
+    (* max_fanout = 22 *) logic [31:0] exec0_result;
     logic [31:0] exec1_result;
     logic       exec0_wb_valid;
     logic       exec1_wb_valid;
