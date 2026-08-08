@@ -18,7 +18,6 @@ module la32_decoder (
     logic        is_cpucfg;
     logic        is_csr;
     logic        is_cacop;
-    logic        is_tlb_nop;
 
     assign op_31_26 = inst_i[31:26];
     assign op_31_25 = inst_i[31:25];
@@ -29,7 +28,6 @@ module la32_decoder (
                        (inst_i[14:10] == 5'h1b);
     assign is_csr = (op_31_26 == 6'b000001) && (inst_i[25:24] == 2'b00);
     assign is_cacop = (op_31_26 == 6'b000001) && (inst_i[25:22] == 4'h8);
-    assign is_tlb_nop = (op_31_26 == 6'b000001) && (inst_i[25:22] == 4'h9);
 
     function automatic logic [31:0] sext12(input logic [11:0] value);
         sext12 = {{20{value[11]}}, value};
@@ -70,15 +68,13 @@ module la32_decoder (
             uop_o.rd_we = 1'b1;
             uop_o.use_rj = 1'b1;
             uop_o.serializing = 1'b1;
-        end else if (is_csr) begin
+        end else if (is_csr && (inst_i[9:5] != 5'd0)) begin
             uop_o.kind = OP_SYSTEM;
             uop_o.csr_addr = inst_i[23:10];
             uop_o.rd_we = 1'b1;
             uop_o.serializing = 1'b1;
             uop_o.rk = inst_i[4:0];
-            if (inst_i[9:5] == 5'd0) begin
-                uop_o.sys = SYS_CSR_RD;
-            end else if (inst_i[9:5] == 5'd1) begin
+            if (inst_i[9:5] == 5'd1) begin
                 uop_o.sys = SYS_CSR_WR;
                 uop_o.use_rk = 1'b1;
             end else begin
@@ -92,10 +88,6 @@ module la32_decoder (
             uop_o.cacop_code = inst_i[4:0];
             uop_o.use_rj = 1'b1;
             uop_o.imm = sext12(inst_i[21:10]);
-            uop_o.serializing = 1'b1;
-        end else if (is_tlb_nop) begin
-            uop_o.kind = OP_SYSTEM;
-            uop_o.sys = SYS_TLB_NOP;
             uop_o.serializing = 1'b1;
         end else unique casez (1'b1)
             (op_31_15 == 17'h00020): begin
@@ -115,20 +107,6 @@ module la32_decoder (
             (op_31_15 == 17'h00024): begin
                 uop_o.kind = OP_ALU;
                 uop_o.alu = ALU_SLT;
-                uop_o.rd_we = 1'b1;
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-            end
-            (op_31_15 == 17'h00025): begin
-                uop_o.kind = OP_ALU;
-                uop_o.alu = ALU_SLTU;
-                uop_o.rd_we = 1'b1;
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-            end
-            (op_31_15 == 17'h00028): begin
-                uop_o.kind = OP_ALU;
-                uop_o.alu = ALU_NOR;
                 uop_o.rd_we = 1'b1;
                 uop_o.use_rj = 1'b1;
                 uop_o.use_rk = 1'b1;
@@ -161,20 +139,6 @@ module la32_decoder (
                 uop_o.use_rj = 1'b1;
                 uop_o.use_rk = 1'b1;
             end
-            (op_31_15 == 17'h0002f): begin  // srl.w rd, rj, rk
-                uop_o.kind = OP_ALU;
-                uop_o.alu = ALU_SRL;
-                uop_o.rd_we = 1'b1;
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-            end
-            (op_31_15 == 17'h00030): begin  // sra.w rd, rj, rk
-                uop_o.kind = OP_ALU;
-                uop_o.alu = ALU_SRA;
-                uop_o.rd_we = 1'b1;
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-            end
             (op_31_15 == 17'h00038): begin
                 uop_o.kind = OP_MUL;
                 uop_o.rd_we = 1'b1;
@@ -191,13 +155,6 @@ module la32_decoder (
             (op_31_15 == 17'h00089): begin
                 uop_o.kind = OP_ALU;
                 uop_o.alu = ALU_SRL;
-                uop_o.rd_we = 1'b1;
-                uop_o.use_rj = 1'b1;
-                uop_o.imm = {27'b0, inst_i[14:10]};
-            end
-            (op_31_15 == 17'h00091): begin
-                uop_o.kind = OP_ALU;
-                uop_o.alu = ALU_SRA;
                 uop_o.rd_we = 1'b1;
                 uop_o.use_rj = 1'b1;
                 uop_o.imm = {27'b0, inst_i[14:10]};
@@ -219,13 +176,6 @@ module la32_decoder (
             (op_31_22 == 10'h00e): begin
                 uop_o.kind = OP_ALU;
                 uop_o.alu = ALU_OR;
-                uop_o.rd_we = 1'b1;
-                uop_o.use_rj = 1'b1;
-                uop_o.imm = zext12(inst_i[21:10]);
-            end
-            (op_31_22 == 10'h00f): begin
-                uop_o.kind = OP_ALU;
-                uop_o.alu = ALU_XOR;
                 uop_o.rd_we = 1'b1;
                 uop_o.use_rj = 1'b1;
                 uop_o.imm = zext12(inst_i[21:10]);
@@ -303,38 +253,6 @@ module la32_decoder (
             (op_31_26 == 6'h17): begin
                 uop_o.kind = OP_BRANCH;
                 uop_o.br = BR_NE;
-                uop_o.rk = inst_i[4:0];
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-                uop_o.imm = branch16_imm(inst_i);
-            end
-            (op_31_26 == 6'h18): begin
-                uop_o.kind = OP_BRANCH;
-                uop_o.br = BR_LT;
-                uop_o.rk = inst_i[4:0];
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-                uop_o.imm = branch16_imm(inst_i);
-            end
-            (op_31_26 == 6'h19): begin
-                uop_o.kind = OP_BRANCH;
-                uop_o.br = BR_GE;
-                uop_o.rk = inst_i[4:0];
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-                uop_o.imm = branch16_imm(inst_i);
-            end
-            (op_31_26 == 6'h1a): begin
-                uop_o.kind = OP_BRANCH;
-                uop_o.br = BR_LTU;
-                uop_o.rk = inst_i[4:0];
-                uop_o.use_rj = 1'b1;
-                uop_o.use_rk = 1'b1;
-                uop_o.imm = branch16_imm(inst_i);
-            end
-            (op_31_26 == 6'h1b): begin
-                uop_o.kind = OP_BRANCH;
-                uop_o.br = BR_GEU;
                 uop_o.rk = inst_i[4:0];
                 uop_o.use_rj = 1'b1;
                 uop_o.use_rk = 1'b1;
