@@ -601,7 +601,7 @@ module compact_ooo_cpu #(
     logic       branch_actual_taken;
     logic [31:0] branch_actual_target;
     logic [31:0] branch_next_pc;
-    (* max_fanout = 16 *) logic branch_mispredict_now;
+    logic       branch_mispredict_now;
     logic       branch_mispredict;
     (* max_fanout = 32 *) logic branch_recovery_valid_q;
     rob_tag_t   branch_recovery_id_q;

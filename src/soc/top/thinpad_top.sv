@@ -3,7 +3,7 @@
 module thinpad_top #(
     parameter SIM_MODE = 0,
     parameter USE_COMPACT_OOO = 1,
-    parameter integer CPU_CLK_HZ = 84_000_000,
+    parameter integer CPU_CLK_HZ = 83_974_359,
     parameter integer UART_BAUD = 115_200,
     parameter integer BASE_SRAM_READ_WAIT = 1,
     parameter integer EXT_SRAM_READ_WAIT = 1,
