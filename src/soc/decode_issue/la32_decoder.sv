@@ -233,6 +233,7 @@ module la32_decoder (
             (op_31_26 == 6'h14): begin
                 uop_o.kind = OP_JUMP;
                 uop_o.br = BR_ALWAYS;
+                uop_o.use_pc = 1'b1;
                 uop_o.imm = branch26_imm(inst_i);
             end
             (op_31_26 == 6'h15): begin
@@ -240,6 +241,7 @@ module la32_decoder (
                 uop_o.br = BR_ALWAYS;
                 uop_o.rd = 5'd1;
                 uop_o.rd_we = 1'b1;
+                uop_o.use_pc = 1'b1;
                 uop_o.imm = branch26_imm(inst_i);
             end
             (op_31_26 == 6'h16): begin
@@ -248,6 +250,7 @@ module la32_decoder (
                 uop_o.rk = inst_i[4:0];
                 uop_o.use_rj = 1'b1;
                 uop_o.use_rk = 1'b1;
+                uop_o.use_pc = 1'b1;
                 uop_o.imm = branch16_imm(inst_i);
             end
             (op_31_26 == 6'h17): begin
@@ -256,6 +259,7 @@ module la32_decoder (
                 uop_o.rk = inst_i[4:0];
                 uop_o.use_rj = 1'b1;
                 uop_o.use_rk = 1'b1;
+                uop_o.use_pc = 1'b1;
                 uop_o.imm = branch16_imm(inst_i);
             end
             default: begin
