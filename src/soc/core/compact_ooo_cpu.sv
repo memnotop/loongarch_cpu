@@ -3062,12 +3062,14 @@ module compact_ooo_cpu #(
             exec1_uop_q <= issue1_uop;
             exec1_src1_q <= issue1_src1_now;
             exec1_src2_q <= issue1_src2_now;
-            exec1_alu_lhs_q <= issue1_uop.use_pc
-                ? issue1_uop.pc
-                : issue1_uop.use_rj ? issue1_src1_now : 32'b0;
-            exec1_alu_rhs_q <= issue1_uop.use_rk
-                ? issue1_src2_now
-                : issue1_uop.imm;
+            if (issue1_fire) begin
+                exec1_alu_lhs_q <= issue1_uop.use_pc
+                    ? issue1_uop.pc
+                    : issue1_uop.use_rj ? issue1_src1_now : 32'b0;
+                exec1_alu_rhs_q <= issue1_uop.use_rk
+                    ? issue1_src2_now
+                    : issue1_uop.imm;
+            end
 
             if (system_recovery_valid_q) begin
                 serial_pending_q <= 1'b0;
