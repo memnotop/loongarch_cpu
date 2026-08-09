@@ -380,7 +380,7 @@ module compact_ooo_cpu #(
     rob_age_t   alloc0_direct_issue_age;
     rob_age_t   alloc1_direct_issue_age;
     logic       store_alu_direct_issue;
-    logic       alu_control_direct_issue;
+    (* max_fanout = 16 *) logic alu_control_direct_issue;
     logic       alu_pair_direct_issue;
     logic       alu0_dispatch_direct_issue;
     logic       alu1_dispatch_direct_issue;
