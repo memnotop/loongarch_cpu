@@ -241,7 +241,7 @@ module compact_ooo_cpu #(
     // EX0 keeps a side-effect-free payload offer separate from the slot
     // handshake.  Queue pops and architectural state use issue0_fire below;
     // the ALU operand registers may preload from the offer while EX0 is held.
-    logic       issue0_offer_valid;
+    (* max_fanout = 32 *) logic issue0_offer_valid;
     logic       issue0_offer_from_load;
     logic       issue0_offer_from_special;
     logic       issue0_offer_from_alu0;
@@ -2204,7 +2204,9 @@ module compact_ooo_cpu #(
         exec0_src1_q,
         exec0_src2_q
     );
-    assign branch_actual_target = exec0_alu_lhs_q + exec0_uop_q.imm;
+    assign branch_actual_target = (exec0_uop_q.br == BR_JIRL)
+        ? exec0_src1_q + exec0_uop_q.imm
+        : exec0_uop_q.pc + exec0_uop_q.imm;
     assign branch_next_pc = branch_actual_taken
         ? branch_actual_target
         : exec0_uop_q.pc + 32'd4;
