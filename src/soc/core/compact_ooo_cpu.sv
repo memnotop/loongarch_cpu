@@ -158,6 +158,8 @@ module compact_ooo_cpu #(
     logic [31:0] system_dcache_invalidate_addr;
     logic        system_recovery_valid_q;
     logic [31:0] system_recovery_pc_q;
+    logic        system_dcache_only_cacop;
+    logic        decode0_dcache_only_cacop;
     logic [31:0] system_src1_q;
     logic [31:0] system_src2_q;
 
@@ -2238,13 +2240,26 @@ module compact_ooo_cpu #(
         end
     end
 
+    // A D-cache-only CACOP still enters with an empty ROB and store path, but
+    // it neither invalidates prefetched instructions nor needs to block the
+    // following non-system allocation while its invalidate pulse is sampled.
+    assign system_dcache_only_cacop =
+        (head0_entry.uop.sys == SYS_CACOP) &&
+        (head0_entry.uop.cacop_code[2:0] == 3'b001) &&
+        (head0_entry.uop.cacop_code[4:3] != 2'b11);
+    assign decode0_dcache_only_cacop =
+        (decode0.sys == SYS_CACOP) &&
+        (decode0.cacop_code[2:0] == 3'b001) &&
+        (decode0.cacop_code[4:3] != 2'b11);
+
     always_ff @(posedge clk) begin
         if (!rstn) begin
             system_recovery_valid_q <= 1'b0;
             system_recovery_pc_q <= 32'b0;
         end else begin
-            system_recovery_valid_q <= system_valid;
-            if (system_valid) begin
+            system_recovery_valid_q <= system_valid &&
+                !system_dcache_only_cacop;
+            if (system_valid && !system_dcache_only_cacop) begin
                 system_recovery_pc_q <= head0_entry.uop.pc + 32'd4;
             end
         end
@@ -3126,7 +3141,7 @@ module compact_ooo_cpu #(
                     rat_tag_q[decode0.rd] <= alloc0_id;
                 end
                 if (decode0.serializing) begin
-                    serial_pending_q <= 1'b1;
+                    serial_pending_q <= !decode0_dcache_only_cacop;
                     system_src1_q <= alloc0_src1.data;
                     system_src2_q <= alloc0_src2.data;
                 end
