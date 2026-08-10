@@ -2264,11 +2264,7 @@ module compact_ooo_cpu #(
         ? branch_actual_target
         : direct_b_target_q;
 
-    // D-cache maintenance cannot stale prefetched instructions. Its registered
-    // invalidate pulse coincides with system recovery, so retain the frontend
-    // while preserving the normal serialized retirement/release sequence.
-    assign frontend_flush = branch_mispredict ||
-        (system_recovery_valid_q && !system_dcache_invalidate);
+    assign frontend_flush = branch_mispredict || system_recovery_valid_q;
     assign frontend_flush_pc = branch_mispredict
         ? branch_recovery_pc_q
         : system_recovery_pc_q;
